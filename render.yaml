@@ -1,8 +1,11 @@
-# Render blueprint — Insider Trades Crawler
+# Render blueprint — Sterling Trade Bot (repo: insider-trades-crawler)
 # Two services, mirroring Samuel's established pattern (API + static site):
 #   1. insider-trades-api  — FastAPI service (also serves the UI at / as a fallback)
 #   2. insider-trades-crawler — static site serving site/, with /api/* rewritten
 #      (proxied) to the API service so the frontend's relative calls work.
+# The env vars marked sync:false are set by hand in the dashboard on the API
+# service: DATABASE_URL (Neon), TRADEBOT_USERNAME, TRADEBOT_PASSWORD, and
+# optionally OPENROUTER_API_KEY or GEMINI_API_KEY for Ask-this-filing.
 services:
   - type: web
     name: insider-trades-api
@@ -16,6 +19,16 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.3
+      - key: DATABASE_URL
+        sync: false
+      - key: TRADEBOT_USERNAME
+        sync: false
+      - key: TRADEBOT_PASSWORD
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
 
   - type: web
     name: insider-trades-crawler

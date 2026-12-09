@@ -1,0 +1,666 @@
+"""Sterling Trade Bot — persistent store.
+
+One Store class over two dialects:
+
+- **Postgres** (production): when ``DATABASE_URL`` is a postgres URL
+  (Neon on Render). Driver: psycopg 3.
+- **SQLite** (local dev fallback): when ``DATABASE_URL`` is absent or a
+  ``sqlite://`` URL. Lets the whole platform be verified offline; the schema
+  is kept Postgres-compatible by construction (same column names, portable
+  SQL, dialect differences isolated in the DDL and placeholder handling).
+
+All SQL is written with ``?`` placeholders and translated for psycopg.
+A single connection guarded by a re-entrant lock is used: this is a
+single-user personal tool, and ingestion never holds the lock across
+network fetches (fetch first, then a short locked insert).
+"""
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .edgar import CODE_LABELS, is_csuite_title
+
+try:
+    import psycopg
+except ImportError:  # pragma: no cover - requirements pin psycopg
+    psycopg = None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _slug(name: str | None) -> str:
+    if not name:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _norm_name(name: str | None) -> str:
+    return re.sub(r"\s+", " ", (name or "").strip().lower())
+
+
+def _cik(value) -> str | None:
+    """Normalize a CIK to EDGAR's canonical zero-padded 10-digit form.
+    Form 4 XML prints issuer/owner CIKs padded ('0000789019') while the
+    company list and submissions API use the bare integer (789019) — the
+    store keys everything by the padded form so the two always join."""
+    if value is None:
+        return None
+    s = str(value).strip()
+    return s.zfill(10) if s.isdigit() else s
+
+
+class Store:
+    def __init__(self, url: str | None = None):
+        url = url if url is not None else os.environ.get("DATABASE_URL", "")
+        self._lock = threading.RLock()
+        if url.startswith(("postgres://", "postgresql://")):
+            if psycopg is None:
+                raise RuntimeError("DATABASE_URL is Postgres but psycopg is not installed")
+            self.dialect = "pg"
+            self._url = url
+            self._conn = psycopg.connect(url, connect_timeout=15)
+        else:
+            self.dialect = "sqlite"
+            if url.startswith("sqlite:///"):
+                path = url[len("sqlite:///"):]
+            elif url.startswith("sqlite://"):
+                path = url[len("sqlite://"):]
+            else:
+                path = os.environ.get(
+                    "TRADEBOT_DB_PATH",
+                    str(Path(__file__).resolve().parent.parent / "tradebot.db"),
+                )
+            self._url = path
+            self._conn = sqlite3.connect(path, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+        self.init_schema()
+
+    # ---- low level ------------------------------------------------------
+    def _sql(self, sql: str) -> str:
+        return sql.replace("?", "%s") if self.dialect == "pg" else sql
+
+    def _ensure_conn(self):
+        if self.dialect != "pg":
+            return
+        try:
+            with self._conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = psycopg.connect(self._url, connect_timeout=15)
+
+    def _exec(self, sql: str, params: tuple = ()):
+        cur = self._conn.cursor()
+        cur.execute(self._sql(sql), params)
+        return cur
+
+    def _one(self, sql: str, params: tuple = ()):
+        with self._lock:
+            self._ensure_conn()
+            cur = self._exec(sql, params)
+            row = cur.fetchone()
+            if row is None:
+                return None
+            if self.dialect == "pg":
+                cols = [d.name for d in cur.description]
+                return dict(zip(cols, row))
+            return dict(row)
+
+    def _all(self, sql: str, params: tuple = ()) -> list[dict]:
+        with self._lock:
+            self._ensure_conn()
+            cur = self._exec(sql, params)
+            rows = cur.fetchall()
+            if self.dialect == "pg":
+                cols = [d.name for d in cur.description]
+                return [dict(zip(cols, r)) for r in rows]
+            return [dict(r) for r in rows]
+
+    def _write(self, sql: str, params: tuple = ()):
+        with self._lock:
+            self._ensure_conn()
+            try:
+                cur = self._exec(sql, params)
+                self._conn.commit()
+                return cur
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    # ---- schema -----------------------------------------------------------
+    def init_schema(self):
+        ident = (
+            "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY"
+            if self.dialect == "pg"
+            else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        )
+        num = "DOUBLE PRECISION" if self.dialect == "pg" else "REAL"
+        ddl = [
+            """CREATE TABLE IF NOT EXISTS issuers (
+                cik TEXT PRIMARY KEY,
+                ticker TEXT,
+                name TEXT,
+                sector TEXT,
+                sic TEXT,
+                updated_at TEXT
+            )""",
+            f"""CREATE TABLE IF NOT EXISTS insiders (
+                id {ident},
+                cik TEXT,
+                name TEXT NOT NULL,
+                name_norm TEXT NOT NULL
+            )""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS insiders_cik_uq
+               ON insiders (cik) WHERE cik IS NOT NULL""",
+            "CREATE INDEX IF NOT EXISTS insiders_name_idx ON insiders (name_norm)",
+            f"""CREATE TABLE IF NOT EXISTS transactions (
+                id {ident},
+                accession TEXT NOT NULL,
+                txn_index INTEGER NOT NULL,
+                filed_date TEXT,
+                txn_date TEXT,
+                issuer_cik TEXT,
+                issuer_ticker TEXT,
+                issuer_name TEXT,
+                insider_id INTEGER,
+                insider_name TEXT,
+                insider_role TEXT,
+                officer_title TEXT,
+                is_officer INTEGER NOT NULL DEFAULT 0,
+                is_csuite INTEGER NOT NULL DEFAULT 0,
+                code TEXT,
+                code_label TEXT,
+                table_kind TEXT,
+                security_title TEXT,
+                acquired_disposed TEXT,
+                shares {num},
+                price {num},
+                value {num},
+                owned_after {num},
+                UNIQUE (accession, txn_index)
+            )""",
+            "CREATE INDEX IF NOT EXISTS txn_issuer_idx ON transactions (issuer_ticker, filed_date)",
+            "CREATE INDEX IF NOT EXISTS txn_insider_idx ON transactions (insider_id, filed_date)",
+            "CREATE INDEX IF NOT EXISTS txn_filed_idx ON transactions (filed_date)",
+            "CREATE INDEX IF NOT EXISTS txn_code_idx ON transactions (code)",
+            """CREATE TABLE IF NOT EXISTS state (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            )""",
+            f"""CREATE TABLE IF NOT EXISTS watchlist (
+                id {ident},
+                kind TEXT NOT NULL,
+                ref TEXT NOT NULL,
+                label TEXT,
+                created_at TEXT,
+                UNIQUE (kind, ref)
+            )""",
+            f"""CREATE TABLE IF NOT EXISTS alerts (
+                id {ident},
+                txn_id INTEGER NOT NULL UNIQUE,
+                created_at TEXT,
+                seen INTEGER NOT NULL DEFAULT 0
+            )""",
+        ]
+        with self._lock:
+            self._ensure_conn()
+            try:
+                for stmt in ddl:
+                    self._exec(stmt)
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    # ---- state ------------------------------------------------------------
+    def get_state(self, key: str) -> str | None:
+        row = self._one("SELECT value FROM state WHERE key = ?", (key,))
+        return row["value"] if row else None
+
+    def set_state(self, key: str, value: str):
+        self._write(
+            """INSERT INTO state (key, value) VALUES (?, ?)
+               ON CONFLICT (key) DO UPDATE SET value = excluded.value""",
+            (key, value),
+        )
+
+    # ---- reference data -----------------------------------------------------
+    def upsert_issuer(self, cik, ticker, name, sector=None, sic=None):
+        cik = _cik(cik)
+        if not cik:
+            return
+        self._write(
+            """INSERT INTO issuers (cik, ticker, name, sector, sic, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT (cik) DO UPDATE SET
+                 ticker = COALESCE(excluded.ticker, issuers.ticker),
+                 name = COALESCE(excluded.name, issuers.name),
+                 sector = COALESCE(excluded.sector, issuers.sector),
+                 sic = COALESCE(excluded.sic, issuers.sic),
+                 updated_at = excluded.updated_at""",
+            (cik, ticker, name, sector, sic, _now()),
+        )
+
+    def _insider_id(self, cik, name) -> int | None:
+        """Resolve (creating if needed) the insider row for a filing owner.
+        Caller must hold the write path; returns the row id."""
+        cik = _cik(cik)
+        row = None
+        if cik:
+            row = self._one("SELECT id FROM insiders WHERE cik = ?", (cik,))
+        if row is None and name:
+            row = self._one(
+                "SELECT id FROM insiders WHERE name_norm = ? ORDER BY id LIMIT 1",
+                (_norm_name(name),),
+            )
+            if row is not None and cik:
+                # _exec (not _write): the caller commits the whole filing.
+                self._exec("UPDATE insiders SET cik = ? WHERE id = ?", (cik, row["id"]))
+        if row is not None:
+            return row["id"]
+        if not name:
+            return None
+        cur = self._exec(
+            "INSERT INTO insiders (cik, name, name_norm) VALUES (?, ?, ?) RETURNING id",
+            (cik, name, _norm_name(name)),
+        )
+        return cur.fetchone()[0]
+
+    # ---- ingestion writes ---------------------------------------------------
+    def has_filing(self, accession: str) -> bool:
+        row = self._one(
+            "SELECT 1 AS x FROM transactions WHERE accession = ? LIMIT 1", (accession,)
+        )
+        return row is not None
+
+    def known_accessions(self) -> set[str]:
+        rows = self._all("SELECT DISTINCT accession FROM transactions")
+        return {r["accession"] for r in rows}
+
+    def insert_filing(self, parsed: dict) -> int:
+        """Store one parsed Form 4. Returns the number of NEW transactions
+        inserted (0 when the filing was already stored). New transactions
+        that match the watchlist generate alert rows."""
+        txns = parsed.get("transactions") or []
+        if not txns:
+            return 0
+        new_ids: list[int] = []
+        with self._lock:
+            self._ensure_conn()
+            try:
+                self.upsert_issuer_locked(
+                    parsed.get("issuer_cik"),
+                    parsed.get("issuer_ticker"),
+                    parsed.get("issuer_name"),
+                )
+                insider_id = self._insider_id(
+                    parsed.get("insider_cik"), parsed.get("insider_name")
+                )
+                for idx, t in enumerate(txns):
+                    cur = self._exec(
+                        """INSERT INTO transactions (
+                             accession, txn_index, filed_date, txn_date,
+                             issuer_cik, issuer_ticker, issuer_name,
+                             insider_id, insider_name, insider_role, officer_title,
+                             is_officer, is_csuite, code, code_label, table_kind,
+                             security_title, acquired_disposed,
+                             shares, price, value, owned_after)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                           ON CONFLICT (accession, txn_index) DO NOTHING
+                           RETURNING id""",
+                        (
+                            t["accession"], idx, t.get("filed_date"), t.get("txn_date"),
+                            _cik(t.get("issuer_cik")), t.get("issuer_ticker"),
+                            t.get("issuer_name"), insider_id, t.get("insider_name"),
+                            t.get("insider_role"), t.get("officer_title"),
+                            1 if (t.get("insider_role") or "").startswith("Officer") else 0,
+                            1 if is_csuite_title(t.get("officer_title")) else 0,
+                            t.get("code"), t.get("code_label"), t.get("table"),
+                            t.get("security_title"), t.get("acquired_disposed"),
+                            t.get("shares"), t.get("price"), t.get("value"),
+                            t.get("owned_after"),
+                        ),
+                    )
+                    row = cur.fetchone()
+                    if row is not None:
+                        new_ids.append(row[0])
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        if new_ids:
+            self._generate_alerts(new_ids)
+        return len(new_ids)
+
+    def upsert_issuer_locked(self, cik, ticker, name, sector=None, sic=None):
+        """upsert_issuer for use inside an already-locked write block."""
+        cik = _cik(cik)
+        if not cik:
+            return
+        self._exec(
+            """INSERT INTO issuers (cik, ticker, name, sector, sic, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT (cik) DO UPDATE SET
+                 ticker = COALESCE(excluded.ticker, issuers.ticker),
+                 name = COALESCE(excluded.name, issuers.name),
+                 sector = COALESCE(excluded.sector, issuers.sector),
+                 sic = COALESCE(excluded.sic, issuers.sic),
+                 updated_at = excluded.updated_at""",
+            (cik, ticker, name, sector, sic, _now()),
+        )
+
+    def _generate_alerts(self, txn_ids: list[int]):
+        watch = self.watchlist()
+        if not watch:
+            return
+        issuers = {w["ref"] for w in watch if w["kind"] == "issuer"}
+        insiders = {w["ref"] for w in watch if w["kind"] == "insider"}
+        if not issuers and not insiders:
+            return
+        for tid in txn_ids:
+            row = self._one(
+                "SELECT issuer_ticker, insider_id FROM transactions WHERE id = ?",
+                (tid,),
+            )
+            if row is None:
+                continue
+            hit = (row["issuer_ticker"] or "") in issuers or (
+                row["insider_id"] is not None and str(row["insider_id"]) in insiders
+            )
+            if hit:
+                self._write(
+                    """INSERT INTO alerts (txn_id, created_at, seen)
+                       VALUES (?, ?, 0) ON CONFLICT (txn_id) DO NOTHING""",
+                    (tid, _now()),
+                )
+
+    # ---- row shaping ---------------------------------------------------------
+    @staticmethod
+    def _shape(r: dict) -> dict:
+        return {
+            "id": r["id"],
+            "accession": r["accession"],
+            "filed_date": r["filed_date"],
+            "txn_date": r["txn_date"],
+            "form": "4",
+            "issuer_name": r["issuer_name"],
+            "issuer_ticker": r["issuer_ticker"],
+            "issuer_cik": r["issuer_cik"],
+            "insider_id": r["insider_id"],
+            "insider_name": r["insider_name"],
+            "insider_cik": None,
+            "insider_role": r["insider_role"],
+            "officer_title": r["officer_title"],
+            "is_csuite": bool(r["is_csuite"]),
+            "security_title": r["security_title"],
+            "table": r["table_kind"],
+            "code": r["code"],
+            "code_label": r["code_label"] or CODE_LABELS.get(r["code"], "Other"),
+            "acquired_disposed": r["acquired_disposed"],
+            "shares": r["shares"],
+            "price": r["price"],
+            "value": r["value"],
+            "owned_after": r["owned_after"],
+        }
+
+    _TXN_COLS = (
+        "id, accession, filed_date, txn_date, issuer_cik, issuer_ticker, "
+        "issuer_name, insider_id, insider_name, insider_role, officer_title, "
+        "is_csuite, code, code_label, table_kind, security_title, "
+        "acquired_disposed, shares, price, value, owned_after"
+    )
+
+    # ---- company / insider profiles -------------------------------------------
+    def issuer_by_ticker(self, ticker: str) -> dict | None:
+        return self._one(
+            "SELECT * FROM issuers WHERE UPPER(ticker) = ?", (ticker.upper(),)
+        )
+
+    def company_profile(self, ticker: str, limit: int = 100) -> dict | None:
+        iss = self.issuer_by_ticker(ticker)
+        if iss is None:
+            return None
+        t = iss["ticker"]
+        totals = self._all(
+            """SELECT code, COUNT(*) AS n, COALESCE(SUM(value), 0) AS v
+               FROM transactions WHERE issuer_ticker = ? GROUP BY code""",
+            (t,),
+        )
+        meta = self._one(
+            """SELECT COUNT(*) AS txns, COUNT(DISTINCT insider_id) AS insiders,
+                      MIN(filed_date) AS first_filed, MAX(filed_date) AS last_filed,
+                      COALESCE(SUM(value), 0) AS total_value
+               FROM transactions WHERE issuer_ticker = ?""",
+            (t,),
+        )
+        monthly = self._all(
+            """SELECT substr(txn_date, 1, 7) AS month, COUNT(*) AS n,
+                      COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
+                      COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value
+               FROM transactions
+               WHERE issuer_ticker = ? AND txn_date IS NOT NULL
+               GROUP BY month ORDER BY month""",
+            (t,),
+        )
+        top_insiders = self._all(
+            """SELECT insider_id, insider_name, insider_role, COUNT(*) AS n,
+                      COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
+                      COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value,
+                      MAX(filed_date) AS last_filed
+               FROM transactions WHERE issuer_ticker = ?
+               GROUP BY insider_id, insider_name, insider_role
+               ORDER BY n DESC LIMIT 10""",
+            (t,),
+        )
+        for r in top_insiders:
+            r["slug"] = _slug(r["insider_name"])
+        recent = self._all(
+            f"""SELECT {self._TXN_COLS} FROM transactions
+                WHERE issuer_ticker = ?
+                ORDER BY filed_date DESC, txn_date DESC LIMIT ?""",
+            (t, limit),
+        )
+        return {
+            "issuer": iss,
+            "totals_by_code": totals,
+            "meta": meta,
+            "monthly": monthly,
+            "top_insiders": top_insiders,
+            "transactions": [self._shape(r) for r in recent],
+        }
+
+    def insider_by_key(self, key: str) -> dict | None:
+        row = None
+        if key.isdigit():
+            row = self._one("SELECT * FROM insiders WHERE cik = ?", (_cik(key),))
+            if row is None:
+                row = self._one("SELECT * FROM insiders WHERE id = ?", (int(key),))
+        if row is None:
+            row = self._one(
+                "SELECT * FROM insiders WHERE name_norm = ? ORDER BY id LIMIT 1",
+                (key.replace("-", " "),),
+            )
+        return row
+
+    def insider_profile(self, key: str, limit: int = 100, offset: int = 0) -> dict | None:
+        ins = self.insider_by_key(key)
+        if ins is None:
+            return None
+        iid = ins["id"]
+        totals = self._all(
+            """SELECT code, COUNT(*) AS n, COALESCE(SUM(value), 0) AS v
+               FROM transactions WHERE insider_id = ? GROUP BY code""",
+            (iid,),
+        )
+        meta = self._one(
+            """SELECT COUNT(*) AS txns, COUNT(DISTINCT issuer_ticker) AS companies,
+                      MIN(filed_date) AS first_filed, MAX(filed_date) AS last_filed,
+                      COALESCE(SUM(value), 0) AS total_value
+               FROM transactions WHERE insider_id = ?""",
+            (iid,),
+        )
+        roles = self._all(
+            """SELECT DISTINCT insider_role, officer_title FROM transactions
+               WHERE insider_id = ?""",
+            (iid,),
+        )
+        companies = self._all(
+            """SELECT issuer_ticker, issuer_name, COUNT(*) AS n,
+                      COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
+                      COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value,
+                      MAX(filed_date) AS last_filed
+               FROM transactions WHERE insider_id = ?
+               GROUP BY issuer_ticker, issuer_name ORDER BY n DESC""",
+            (iid,),
+        )
+        history = self._all(
+            f"""SELECT {self._TXN_COLS} FROM transactions
+                WHERE insider_id = ?
+                ORDER BY filed_date DESC, txn_date DESC LIMIT ? OFFSET ?""",
+            (iid, limit, offset),
+        )
+        out = dict(ins)
+        out["slug"] = _slug(ins["name"])
+        return {
+            "insider": out,
+            "roles": roles,
+            "totals_by_code": totals,
+            "meta": meta,
+            "companies": companies,
+            "transactions": [self._shape(r) for r in history],
+            "limit": limit,
+            "offset": offset,
+        }
+
+    def search_insiders(self, q: str, limit: int = 12) -> list[dict]:
+        rows = self._all(
+            """SELECT i.id, i.cik, i.name,
+                      (SELECT COUNT(*) FROM transactions t WHERE t.insider_id = i.id) AS txns
+               FROM insiders i
+               WHERE LOWER(i.name) LIKE LOWER(?)
+               ORDER BY txns DESC LIMIT ?""",
+            (f"%{q}%", limit),
+        )
+        for r in rows:
+            r["slug"] = _slug(r["name"])
+        return rows
+
+    # ---- screening ---------------------------------------------------------
+    def screen(self, codes=None, min_value=None, csuite_only=False,
+               officers_only=False, date_from=None, date_to=None, q=None,
+               sector=None, limit: int = 300) -> list[dict]:
+        where, params = [], []
+        if codes:
+            where.append("t.code IN (%s)" % ",".join("?" * len(codes)))
+            params.extend(codes)
+        if min_value is not None:
+            where.append("t.value >= ?")
+            params.append(min_value)
+        if csuite_only:
+            where.append("t.is_csuite = 1")
+        if officers_only:
+            where.append("t.is_officer = 1")
+        if date_from:
+            where.append("t.txn_date >= ?")
+            params.append(date_from)
+        if date_to:
+            where.append("t.txn_date <= ?")
+            params.append(date_to)
+        if q:
+            where.append(
+                "(UPPER(t.issuer_ticker) = ? OR LOWER(t.issuer_name) LIKE LOWER(?)"
+                " OR LOWER(t.insider_name) LIKE LOWER(?))"
+            )
+            params.extend([q.upper(), f"%{q}%", f"%{q}%"])
+        if sector:
+            where.append("LOWER(i.sector) LIKE LOWER(?)")
+            params.append(f"%{sector}%")
+        sql = (
+            f"SELECT {', '.join('t.' + c.strip() for c in self._TXN_COLS.split(','))} "
+            "FROM transactions t LEFT JOIN issuers i ON i.cik = t.issuer_cik"
+        )
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY t.filed_date DESC, t.txn_date DESC LIMIT ?"
+        params.append(limit)
+        return [self._shape(r) for r in self._all(sql, tuple(params))]
+
+    # ---- watchlist + alerts --------------------------------------------------
+    def watchlist(self) -> list[dict]:
+        return self._all("SELECT * FROM watchlist ORDER BY kind, label")
+
+    def watch_add(self, kind: str, ref: str, label: str | None) -> dict:
+        self._write(
+            """INSERT INTO watchlist (kind, ref, label, created_at)
+               VALUES (?, ?, ?, ?) ON CONFLICT (kind, ref) DO NOTHING""",
+            (kind, ref, label, _now()),
+        )
+        row = self._one(
+            "SELECT * FROM watchlist WHERE kind = ? AND ref = ?", (kind, ref)
+        )
+        return row
+
+    def watch_remove(self, wid: int) -> bool:
+        cur = self._write("DELETE FROM watchlist WHERE id = ?", (wid,))
+        return (cur.rowcount or 0) > 0
+
+    def alerts(self, limit: int = 100) -> list[dict]:
+        rows = self._all(
+            f"""SELECT a.id AS alert_id, a.seen AS alert_seen, a.created_at AS alert_at,
+                       {', '.join('t.' + c.strip() for c in self._TXN_COLS.split(','))}
+                FROM alerts a JOIN transactions t ON t.id = a.txn_id
+                ORDER BY a.seen ASC, t.filed_date DESC, a.id DESC LIMIT ?""",
+            (limit,),
+        )
+        out = []
+        for r in rows:
+            shaped = self._shape(r)
+            shaped["alert_id"] = r["alert_id"]
+            shaped["alert_seen"] = bool(r["alert_seen"])
+            shaped["alert_at"] = r["alert_at"]
+            out.append(shaped)
+        return out
+
+    def unseen_alert_count(self) -> int:
+        row = self._one("SELECT COUNT(*) AS n FROM alerts WHERE seen = 0")
+        return row["n"] if row else 0
+
+    def mark_alerts_seen(self) -> int:
+        cur = self._write("UPDATE alerts SET seen = 1 WHERE seen = 0")
+        return cur.rowcount or 0
+
+    # ---- stats ----------------------------------------------------------------
+    def stats(self) -> dict:
+        def count(table):
+            row = self._one(f"SELECT COUNT(*) AS n FROM {table}")
+            return row["n"] if row else 0
+
+        last = self._one(
+            "SELECT MAX(filed_date) AS d FROM transactions"
+        )
+        return {
+            "dialect": self.dialect,
+            "issuers": count("issuers"),
+            "insiders": count("insiders"),
+            "transactions": count("transactions"),
+            "filings": self._one(
+                "SELECT COUNT(DISTINCT accession) AS n FROM transactions"
+            )["n"],
+            "watchlist": count("watchlist"),
+            "alerts_unseen": self.unseen_alert_count(),
+            "max_filed_date": last["d"] if last else None,
+            "backfill_filings": self.get_state("backfill_filings"),
+            "last_ingest_at": self.get_state("last_ingest_at"),
+            "last_ingest_new": self.get_state("last_ingest_new"),
+            "ingest_status": self.get_state("ingest_status"),
+        }

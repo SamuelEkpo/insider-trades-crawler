@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 
 USER_AGENT = (
-    "SterlingTechnologies insider-trades-crawler/1.0 "
+    "SterlingTechnologies sterling-trade-bot/2.0 "
     "(contact: sterlingtechnologiesng@outlook.com)"
 )
 ARCHIVES = "https://www.sec.gov/Archives/edgar/data"

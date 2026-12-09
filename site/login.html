@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sterling Trade Bot — Login</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050505; --panel:#0a0a0a; --panel3:#111111; --line:#2a2a2a;
+    --text:#d6d6d6; --dim:#8a8a8a; --amber:#ffb000; --red:#ff3b5c; --green:#22ff88;
+    --mono:"IBM Plex Mono","JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;min-height:100%}
+  .topbar{background:#0d0d0d;border-bottom:2px solid var(--amber);padding:6px 10px}
+  .logo{color:var(--amber);font-weight:700;font-size:15px;letter-spacing:1px}
+  .logo span{color:#fff}
+  .logo .thin{color:#666;font-weight:400}
+  .wrap{display:flex;justify-content:center;padding:64px 12px}
+  .box{background:var(--panel);border:1px solid #444;border-top:2px solid var(--amber);width:100%;max-width:380px;padding:18px}
+  .box h1{font-size:13px;color:#fff;letter-spacing:1px;margin-bottom:4px}
+  .box .sub{color:var(--dim);font-size:11.5px;margin-bottom:16px;line-height:1.6}
+  label{display:block;color:var(--dim);font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;margin:12px 0 4px}
+  input{width:100%;background:var(--panel3);border:1px solid #444;color:#fff;font-family:inherit;font-size:13px;padding:8px;outline:none}
+  input:focus{border-color:var(--amber)}
+  button{width:100%;margin-top:18px;background:var(--amber);border:1px solid var(--amber);color:#000;font-family:inherit;font-weight:700;padding:9px;cursor:pointer;font-size:12.5px;letter-spacing:1px}
+  button:disabled{opacity:.5;cursor:wait}
+  #err{display:none;margin-top:14px;border:1px solid rgba(255,59,92,.5);background:rgba(255,59,92,.08);color:var(--red);padding:8px;font-size:11.5px;line-height:1.5}
+  .foot{margin-top:16px;color:#555;font-size:10.5px;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="logo">STERLING<span>TRADE</span> <span class="thin">BOT</span></div></div>
+<div class="wrap">
+  <div class="box">
+    <h1>RESTRICTED TERMINAL</h1>
+    <div class="sub">Sterling Trade Bot is a private, single-user tool. Sign in to continue.</div>
+    <form id="f">
+      <label for="u">Username</label>
+      <input id="u" autocomplete="username" autofocus>
+      <label for="p">Password</label>
+      <input id="p" type="password" autocomplete="current-password">
+      <button id="btn" type="submit">SIGN IN ▸</button>
+      <div id="err"></div>
+    </form>
+    <div class="foot">SEC EDGAR FORM 4 INSIDER TERMINAL · NOT FINANCIAL ADVICE</div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = $("btn"), err = $("err");
+  btn.disabled = true; btn.textContent = "CHECKING…"; err.style.display = "none";
+  try {
+    const r = await fetch("/api/login", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({username: $("u").value.trim(), password: $("p").value})
+    });
+    if (r.ok) { location.href = "/"; return; }
+    err.textContent = "ACCESS DENIED — username or password not recognised.";
+    err.style.display = "block";
+  } catch (ex) {
+    err.textContent = "Could not reach the terminal (" + ex.message + "). Try again in a moment.";
+    err.style.display = "block";
+  }
+  btn.disabled = false; btn.textContent = "SIGN IN ▸";
+});
+</script>
+</body>
+</html>
