@@ -8,8 +8,9 @@ required to report, pulled from SEC EDGAR public filings — live, and now
 also stored, so the platform remembers months of history instead of only
 the latest pull.
 
-> **Personal tool, not a public product.** The whole app sits behind a
-> single-user login. There is no registration and there are no other users.
+> **Open access.** The terminal is publicly accessible — no login
+> (the single-user gate still exists in `app/auth.py` but is disabled;
+> see "Front door + access gate" below).
 
 ## What it does
 
@@ -46,12 +47,15 @@ the latest pull.
 
 The site root (`/`) is a **public landing page** — it carries no live
 data (its tape is static illustrative content baked into the HTML) and
-its Sign In buttons lead to the login page. The terminal itself lives at
-**`/app.html`**, behind the gate.
+its buttons lead straight to the terminal at **`/app.html`**.
 
-Set both variables on the API service and the terminal plus every data
-endpoint (everything except the landing page, the login flow and
-`/api/health`) requires the single login:
+**The gate is DISABLED** (2026-12-09, on Samuel's instruction):
+`AUTH_ENABLED = False` in `app/auth.py`, so every endpoint serves without
+a session and there is no sign-in page. To restore the single-user gate,
+set `AUTH_ENABLED = True` there — with both variables below set on the
+API service, the terminal plus every data endpoint (everything except
+the landing page, the login flow and `/api/health`) will again require
+the single login:
 
 | Variable | Purpose |
 |---|---|
@@ -59,7 +63,7 @@ endpoint (everything except the landing page, the login flow and
 | `TRADEBOT_PASSWORD` | the one password (hashed before comparison; sessions are HMAC-signed cookies — changing the password invalidates all sessions) |
 
 If either variable is absent the gate is **off** — that mode is for local
-development only. On Render both are always set.
+development only.
 
 ## Data engine
 
@@ -108,7 +112,8 @@ state — answers are never fabricated locally.
     `POST /api/login`, `POST /api/logout`, `GET /api/me`
 - **Frontend:** single-page dark terminal UI (Bloomberg density × neon
   buy/sell semantics) — the terminal is `site/app.html`, the public
-  landing page is `site/index.html`, plus `site/login.html`.
+  landing page is `site/index.html`. (There is no login page — the gate
+  is disabled; see above.)
   The API service serves the same UI at `/`, so it is a complete app on
   its own; the static site is the public entry point and proxies `/api/*`.
 

@@ -1,5 +1,9 @@
 """Sterling Trade Bot — single-user access gate.
 
+NOTE: the gate is currently DISABLED (see ``AUTH_ENABLED`` below) — the
+terminal is publicly accessible. This module is kept intact so the gate
+can be restored by flipping that one flag.
+
 This is Samuel's personal tool: exactly one login, no registration, no
 other users. Credentials come from the environment:
 
@@ -25,7 +29,14 @@ import time
 
 USERNAME = os.environ.get("TRADEBOT_USERNAME", "")
 PASSWORD = os.environ.get("TRADEBOT_PASSWORD", "")
-GATE_ON = bool(USERNAME and PASSWORD)
+
+# Disabled 2026-12-09 on Samuel's instruction — set True to restore the gate.
+# While False, GATE_ON is False regardless of the credentials in the
+# environment: every endpoint serves without a session and /api/login is
+# not required by anything.
+AUTH_ENABLED = False
+
+GATE_ON = bool(USERNAME and PASSWORD) and AUTH_ENABLED
 COOKIE_NAME = "tradebot_session"
 SESSION_TTL = 7 * 24 * 3600  # 7 days
 

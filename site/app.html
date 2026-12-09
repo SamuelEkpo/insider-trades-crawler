@@ -217,7 +217,7 @@
 <div class="topbar">
   <div class="logo">STERLING<span>TRADE</span> <span class="thin">BOT</span></div>
   <nav class="viewnav" id="viewnav">
-    <a data-view="home" class="on">TERMINAL</a><a data-view="screen">SCREEN</a><a data-view="watchlist">WATCHLIST</a><a data-view="alerts" id="navAlerts">ALERTS<span class="cnt" id="alertCnt" style="display:none">0</span></a><a data-view="logout" id="navLogout" style="display:none">LOGOUT</a>
+    <a data-view="home" class="on">TERMINAL</a><a data-view="screen">SCREEN</a><a data-view="watchlist">WATCHLIST</a><a data-view="alerts" id="navAlerts">ALERTS<span class="cnt" id="alertCnt" style="display:none">0</span></a>
   </nav>
   <div class="clock"><span class="dot"></span>EDGAR <b>LIVE</b> · <span id="clock">—</span></div>
 </div>
@@ -435,16 +435,8 @@ const fmtTime = iso => {
   return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
 };
 
-/* ── platform layer: session handling + helpers ──────────── */
+/* ── platform layer: helpers ──────────── */
 const _fetch = window.fetch.bind(window);
-window.fetch = async (...args) => {
-  const r = await _fetch(...args);
-  const url = typeof args[0] === "string" ? args[0] : ((args[0] && args[0].url) || "");
-  if (r.status === 401 && url.includes("/api/") && !url.includes("/api/login")) {
-    location.href = "/login.html";   /* session gone (or gate just switched on) */
-  }
-  return r;
-};
 const slugify = s => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 let ME = { gate_enabled: false, authenticated: true, ai_configured: false };
 async function loadMe(){
@@ -452,8 +444,6 @@ async function loadMe(){
     const r = await _fetch("/api/me");
     if (r.ok) {
       ME = await r.json();
-      if (ME.gate_enabled && !ME.authenticated) { location.href = "/login.html"; return; }
-      $("navLogout").style.display = ME.gate_enabled ? "" : "none";
     }
   } catch (e) { /* the data calls will surface their own errors */ }
   refreshAlertBadge();
@@ -849,11 +839,6 @@ document.addEventListener("click", e => {
 document.querySelectorAll("#viewnav a[data-view]").forEach(a => {
   a.addEventListener("click", async () => {
     const v = a.dataset.view;
-    if (v === "logout") {
-      try { await _fetch("/api/logout", { method: "POST" }); } catch (e) {}
-      location.href = "/";
-      return;
-    }
     if (v === "home") { location.hash = ""; showView("home"); return; }
     location.hash = "#/" + v;
   });

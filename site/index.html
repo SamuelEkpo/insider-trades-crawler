@@ -165,13 +165,13 @@
 <!-- TOPBAR -->
 <header class="topbar">
   <div class="wordmark"><span class="a">STERLING</span><span class="w">TRADE</span> <span class="thin">BOT</span></div>
-  <span class="tag">PRIVATE TERMINAL</span>
+  <span class="tag">LIVE TERMINAL</span>
   <nav>
     <a href="#crawlers">CRAWLERS</a>
     <a href="#platform">PLATFORM</a>
     <a href="#access">ACCESS</a>
   </nav>
-  <a class="btn" href="/login.html">Sign In ▸</a>
+  <a class="btn" href="/app.html">Open Terminal ▸</a>
 </header>
 
 <div class="wrap">
@@ -188,14 +188,14 @@
     </div>
     <div class="hint">TRY: MSFT · BHVN · LUMN — SEARCH RESOLVES AGAINST THE SEC COMPANY INDEX</div>
     <div class="cta">
-      <a class="btn" href="#access">Enter Terminal ▸</a>
+      <a class="btn" href="/app.html">Enter Terminal ▸</a>
       <a class="btn ghost" href="#crawlers">See The Crawlers</a>
     </div>
     <div class="strip">
       <div><div class="k">DATA SOURCE</div><div class="v a">SEC EDGAR</div></div>
       <div><div class="k">FILING TYPE</div><div class="v">FORM 4</div></div>
       <div><div class="k">LIVE CRAWLERS</div><div class="v g">6</div></div>
-      <div><div class="k">ACCESS</div><div class="v">SINGLE-USER</div></div>
+      <div><div class="k">ACCESS</div><div class="v">OPEN</div></div>
     </div>
   </div>
 
@@ -252,7 +252,7 @@
       </div>
       <div class="cell">
         <div class="fn"><span class="key">04</span><span class="name">WATCHLIST + ALERTS</span></div>
-        <p>Watch the companies and insiders you care about; new filings matching your list wait for you when you sign in.</p>
+        <p>Watch the companies and insiders you care about; new filings matching your list wait for you in the terminal.</p>
       </div>
       <div class="cell">
         <div class="fn"><span class="key">05</span><span class="name">ASK THIS FILING — AI</span></div>
@@ -267,16 +267,16 @@
 
   <!-- INTEGRITY -->
   <div class="integrity">
-    SOURCE: <b>SEC EDGAR PUBLIC FILINGS</b> · NO SIGN-UP · <b>SINGLE-USER PRIVATE TOOL</b>
+    SOURCE: <b>SEC EDGAR PUBLIC FILINGS</b> · NO SIGN-UP · <b>OPEN ACCESS</b>
     <span class="note">Filings are public disclosures made by company insiders. They are shown exactly as reported to the SEC — Sterling Trade Bot adds no figures of its own.</span>
   </div>
 
   <!-- ACCESS -->
   <div class="access" id="access">
-    <div class="lock">■ RESTRICTED ACCESS ■</div>
-    <h2>THIS TERMINAL HAS ONE KEY.</h2>
-    <p>Sterling Trade Bot is a private, single-user tool. There is no registration and no public access — if you are not the owner, there is nothing here for you.</p>
-    <a class="btn" href="/login.html">Sign In ▸</a>
+    <div class="lock">■ OPEN ACCESS ■</div>
+    <h2>THE TERMINAL IS OPEN.</h2>
+    <p>No account, no sign-in, no key. The terminal reads the same public SEC filings anyone can inspect — Sterling Trade Bot just reads them faster, and shows them better.</p>
+    <a class="btn" href="/app.html">Open Terminal ▸</a>
   </div>
 
 </div>
@@ -290,13 +290,13 @@
 
 
 <script>
-// Searching lives inside the terminal — send the visitor to sign in.
+// Searching lives inside the terminal — send the visitor straight in.
 (function () {
-  function toLogin() { window.location.href = "/login.html"; }
+  function toTerminal() { window.location.href = "/app.html"; }
   var btn = document.querySelector(".cmdline button");
   var input = document.querySelector(".cmdline input");
-  if (btn) btn.addEventListener("click", toLogin);
-  if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") toLogin(); });
+  if (btn) btn.addEventListener("click", toTerminal);
+  if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") toTerminal(); });
 })();
 </script>
 </body>

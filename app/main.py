@@ -7,8 +7,9 @@ Samuel's personal insider-trading terminal over SEC EDGAR Form 4 filings.
 - The platform layer (company pages, insider profiles, screening,
   watchlist, alerts) is served from the persistent store, which the
   ingestion engine keeps filled (backfill once, then catch-up on wake).
-- Everything except /api/health sits behind a single-user login when
-  TRADEBOT_USERNAME / TRADEBOT_PASSWORD are set (see app/auth.py).
+- A single-user login gate exists (see app/auth.py) but is DISABLED —
+  AUTH_ENABLED is False since 2026-12-09 on Samuel's instruction, so the
+  terminal is publicly accessible. Flip that flag to restore the gate.
 """
 from __future__ import annotations
 
@@ -39,10 +40,12 @@ ingestor = Ingestor(store)
 
 
 # --------------------------------------------------------------------------
-# Access gate. The public landing page (/), health checks and the login
-# flow stay public; everything else — all data endpoints AND the terminal
-# app at /app.html — requires the session cookie. The landing page carries
-# no live data: its tape is static illustrative content baked into the HTML.
+# Access gate. DISABLED (auth.AUTH_ENABLED is False): the middleware below
+# passes every request through. When the gate is restored, the public
+# landing page (/), health checks and the login flow stay public;
+# everything else — all data endpoints AND the terminal app at /app.html —
+# requires the session cookie. The landing page carries no live data: its
+# tape is static illustrative content baked into the HTML.
 # --------------------------------------------------------------------------
 _GATE_EXEMPT = {"/", "/index.html", "/api/health", "/api/login", "/login", "/login.html"}
 
@@ -136,7 +139,9 @@ async def me(request: Request):
 @app.get("/login")
 @app.get("/login.html")
 async def login_page():
-    return FileResponse(SITE_DIR / "login.html")
+    # The sign-in page was removed 2026-12-09 (gate disabled — see
+    # app/auth.py). Any stale link or bookmark lands in the terminal.
+    return RedirectResponse("/app.html", status_code=302)
 
 
 # --------------------------------------------------------------------------
@@ -364,7 +369,8 @@ async def index_html():
 
 @app.get("/app.html")
 async def terminal():
-    # The terminal app — the GateMiddleware keeps this behind the login.
+    # The terminal app — publicly accessible while the gate is disabled
+    # (see app/auth.py); the GateMiddleware guards it when restored.
     return FileResponse(SITE_DIR / "app.html")
 
 
