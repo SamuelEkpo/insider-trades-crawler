@@ -4,108 +4,200 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Insider Trades Crawler — SEC Form 4 Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#05070a; --panel:#0b0f14; --panel2:#0e141c; --line:#1c2635;
-    --text:#c9d4e3; --dim:#6b7a90; --faint:#45536a;
-    --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --cyan:#38bdf8;
-    --mono:"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --bg:#050505; --panel:#0a0a0a; --panel2:#0d0d0d; --panel3:#111111; --line:#2a2a2a; --line2:#1c1c1c;
+    --text:#d6d6d6; --dim:#8a8a8a; --faint:#5c5c5c;
+    --amber:#ffb000; --green:#22ff88; --red:#ff3b5c; --cyan:#4dd8ff; --purple:#c792ea; --grey:#9a9a9a;
+    --mono:"IBM Plex Mono","JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
   }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px}
   a{color:var(--cyan);text-decoration:none}
   a:hover{text-decoration:underline}
-  header{border-bottom:1px solid var(--line);background:var(--panel);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  .logo{font-size:17px;font-weight:700;letter-spacing:.5px;color:#fff}
-  .logo span{color:var(--green)}
-  .tag{color:var(--dim);font-size:11px;border:1px solid var(--line);padding:2px 7px;border-radius:3px}
-  .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulse 2s infinite}
+  .buy{color:var(--green)} .sell{color:var(--red)} .amber{color:var(--amber)} .cyan{color:var(--cyan)}
+
+  /* ── ticker tape (Trading Desk) ─────────────────────────── */
+  .tape{background:#000;border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;padding:5px 0}
+  .tape .track{display:inline-block;animation:tape 55s linear infinite;will-change:transform}
+  .tape:hover .track{animation-play-state:paused}
+  .tape span{margin:0 22px;font-size:11.5px;color:var(--dim)}
+  .tape b{color:var(--amber);font-weight:700}
+  .tape .up{color:var(--green)} .tape .dn{color:var(--red)} .tape .nt{color:var(--dim)}
+  @keyframes tape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+  /* ── topbar (Bloomberg Terminal) ────────────────────────── */
+  .topbar{background:var(--panel2);border-bottom:2px solid var(--amber);padding:6px 10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .logo{color:var(--amber);font-weight:700;font-size:15px;letter-spacing:1px;white-space:nowrap}
+  .logo span{color:#fff}
+  .logo .thin{color:#666;font-weight:400}
+  .fnkeys{display:flex;gap:4px}
+  .fnkeys a{color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:2px 7px;font-weight:600;font-size:11px;cursor:pointer}
+  .fnkeys a:hover{background:#b5b5b5;text-decoration:none}
+  .fnkeys a.on{background:var(--amber)}
+  .clock{margin-left:auto;color:var(--green);font-weight:600;white-space:nowrap;font-size:11.5px}
+  .clock b{color:var(--amber)}
+  .clock .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulse 2s infinite;vertical-align:0}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto}
-  input[type=text]{background:#000;border:1px solid var(--line);color:#fff;padding:8px 10px;font-family:var(--mono);font-size:13px;width:230px;text-transform:uppercase;outline:none}
-  input[type=text]:focus{border-color:var(--cyan)}
-  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:8px 14px;font-family:var(--mono);font-size:12px;cursor:pointer;letter-spacing:.5px}
-  button:hover{border-color:var(--cyan);color:#fff}
-  button.active{border-color:var(--green);color:var(--green)}
-  #matches{display:none;width:100%;padding:6px 16px;background:var(--panel2);border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap}
-  #matches .chip{border:1px solid var(--line);padding:3px 8px;cursor:pointer;font-size:12px}
-  #matches .chip:hover{border-color:var(--cyan);color:#fff}
-  #summary{display:flex;gap:0;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--panel)}
-  .stat{padding:9px 16px;border-right:1px solid var(--line);min-width:150px}
-  .stat .k{color:var(--dim);font-size:10px;letter-spacing:1px;text-transform:uppercase}
-  .stat .v{font-size:15px;margin-top:2px;color:#fff}
-  .stat .v.buy{color:var(--green)} .stat .v.sell{color:var(--red)}
-  #viewtitle{padding:8px 16px;color:var(--dim);font-size:12px;border-bottom:1px solid var(--line)}
-  #viewtitle b{color:#fff}
+
+  /* ── command line (Bloomberg Terminal) ──────────────────── */
+  .cmdline{background:#000;border-bottom:1px solid #333;padding:6px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .cmdline .prompt{color:var(--amber);font-weight:700;font-size:13px}
+  .cmdline input{flex:1;min-width:200px;background:var(--panel3);border:1px solid #444;color:#fff;font-family:inherit;font-size:12px;padding:5px 8px;outline:none;text-transform:uppercase}
+  .cmdline input:focus{border-color:var(--amber)}
+  .cmdline button{background:var(--amber);border:1px solid var(--amber);color:#000;font-family:inherit;font-weight:700;padding:5px 14px;cursor:pointer;font-size:12px;letter-spacing:.5px}
+  .cmdline button.ghost{background:transparent;color:var(--amber)}
+  .cmdline button.ghost:hover{background:rgba(255,176,0,.12)}
+  .cmdline button.ghost.active{background:var(--amber);color:#000}
+  .cmdline .hint{color:#777;font-size:11px;white-space:nowrap}
+  #matches{display:none;width:100%;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap}
+  #matches .chip{border:1px solid #444;padding:3px 8px;cursor:pointer;font-size:11.5px;color:var(--text)}
+  #matches .chip:hover{border-color:var(--amber);color:var(--amber)}
+
+  /* ── layout: sidebar (Trading Desk) + main ──────────────── */
+  .layout{display:grid;grid-template-columns:238px 1fr;align-items:start}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:12px 0 16px;position:sticky;top:0;max-height:100vh;overflow-y:auto}
+  .panel{margin-bottom:18px}
+  .panel h3{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--amber);padding:0 12px 6px;border-bottom:1px solid var(--line2);margin-bottom:4px}
+  .panel h3 .buy,.panel h3 .sell{font-size:10.5px}
+  .srow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 12px;cursor:pointer;border-bottom:1px solid #141414}
+  .srow:hover{background:#141414}
+  .srow .n{color:#fff;font-weight:600;font-size:11.5px;line-height:1.3}
+  .srow .t{color:var(--amber);font-size:10.5px}
+  .srow .amt{font-weight:700;font-size:11.5px;white-space:nowrap}
+  .sempty{padding:6px 12px;color:var(--faint);font-size:11px}
+  .netflow{padding:4px 12px 0}
+  .netflow .big{font-size:19px;font-weight:700}
+  .netflow .sub{color:var(--dim);font-size:11px;margin-top:3px;line-height:1.5}
+  main{min-width:0}
+
+  /* ── summary strip (Bloomberg Terminal cells) ───────────── */
+  .strip{display:flex;flex-wrap:wrap;border-bottom:1px solid #333;background:var(--panel)}
+  .strip .cell{padding:6px 12px;border-right:1px solid var(--line)}
+  .strip .k{color:#888;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+  .strip .v{font-size:14px;font-weight:700;color:#fff;margin-top:1px}
+  .strip .v.buy{color:var(--green)} .strip .v.sell{color:var(--red)} .strip .v.amber{color:var(--amber)} .strip .v.cyan{color:var(--cyan)}
+  #viewtitle{padding:6px 12px;color:var(--dim);font-size:11.5px;border-bottom:1px solid var(--line2);background:#000}
+  #viewtitle b{color:var(--amber)}
+
+  /* ── table (dense terminal rows, vivid type coding) ─────── */
   .wrap{overflow-x:auto}
-  table{border-collapse:collapse;width:100%;min-width:1080px}
-  th{ text-align:left;color:var(--dim);font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0}
-  td{padding:6px 10px;border-bottom:1px solid #121a26;white-space:nowrap;vertical-align:top}
+  table{border-collapse:collapse;width:100%;min-width:960px}
+  th{background:#161616;color:var(--amber);text-align:left;padding:5px 8px;font-size:11px;letter-spacing:.5px;border-bottom:1px solid var(--amber);white-space:nowrap;position:sticky;top:0;text-transform:uppercase}
+  td{padding:4px 7px;border-bottom:1px solid var(--line2);white-space:nowrap;vertical-align:top;font-size:12px}
   tbody tr{cursor:pointer}
-  tbody tr:hover{background:#0d1420}
+  tbody tr:hover td{background:#141414}
   .num{text-align:right;font-variant-numeric:tabular-nums}
   th.num{text-align:right}
-  .ticker{color:var(--cyan);font-weight:700}
-  .insider{color:#fff}
+  .ticker{color:var(--amber);font-weight:700}
+  td.issuer{max-width:225px;overflow:hidden;text-overflow:ellipsis}
+  td.who{max-width:185px;overflow:hidden;text-overflow:ellipsis}
+  .insider{color:#fff;font-weight:600}
   .role{color:var(--dim);font-size:11px}
-  .code{display:inline-block;min-width:20px;text-align:center;padding:1px 5px;border-radius:2px;font-weight:700;font-size:11px}
-  .code.buy{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.4)}
-  .code.sell{background:rgba(239,68,68,.13);color:var(--red);border:1px solid rgba(239,68,68,.4)}
-  .code.grant{background:rgba(56,189,248,.12);color:var(--cyan);border:1px solid rgba(56,189,248,.35)}
-  .code.other{background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.3)}
+  .code{display:inline-block;min-width:20px;text-align:center;padding:1px 5px;font-weight:700;font-size:11px;border:1px solid}
+  .code.buy{background:rgba(34,255,136,.13);color:var(--green);border-color:rgba(34,255,136,.45)}
+  .code.sell{background:rgba(255,59,92,.13);color:var(--red);border-color:rgba(255,59,92,.45)}
+  .code.grant{background:rgba(77,216,255,.12);color:var(--cyan);border-color:rgba(77,216,255,.4)}
+  .code.gift{background:rgba(199,146,234,.12);color:var(--purple);border-color:rgba(199,146,234,.4)}
+  .code.other{background:rgba(255,176,0,.1);color:var(--amber);border-color:rgba(255,176,0,.35)}
   .codelabel{color:var(--dim);font-size:11px;margin-left:5px}
-  .deriv{color:var(--amber);font-size:10px;border:1px solid rgba(245,158,11,.35);padding:0 4px;border-radius:2px;margin-left:5px}
-  #status{padding:26px 16px;color:var(--dim);text-align:center;display:none}
-  #status .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:rot 0.8s linear infinite;margin-right:8px;vertical-align:-2px}
+  .valbuy{color:var(--green);font-weight:700}
+  .valsell{color:var(--red);font-weight:700}
+  .deriv{color:var(--amber);font-size:10px;border:1px solid rgba(255,176,0,.35);padding:0 4px;margin-left:5px}
+  #status{padding:26px 16px;color:var(--dim);text-align:center;display:none;font-size:12px}
+  #status .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--amber);border-radius:50%;animation:rot .8s linear infinite;margin-right:8px;vertical-align:-2px}
   @keyframes rot{to{transform:rotate(360deg)}}
-  footer{padding:12px 16px;color:var(--faint);font-size:11px;border-top:1px solid var(--line);line-height:1.7}
-  /* detail modal */
-  #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:50;padding:24px 12px;overflow-y:auto}
-  #modal .box{background:var(--panel);border:1px solid var(--line);max-width:900px;margin:0 auto;padding:18px 20px}
-  #modal h2{margin:0 0 4px;font-size:15px;color:#fff}
-  #modal .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+
+  footer{padding:8px 12px;color:#666;border-top:1px solid #333;background:var(--panel);font-size:11px;line-height:1.7;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  footer b{color:var(--amber)}
+  footer .advice{color:#888;white-space:nowrap;font-weight:700;letter-spacing:.5px}
+
+  /* ── filing detail modal ────────────────────────────────── */
+  #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;padding:24px 12px;overflow-y:auto}
+  #modal .box{background:#0a0a0a;border:1px solid #444;border-top:2px solid var(--amber);max-width:920px;margin:0 auto;padding:14px 16px}
+  #modal h2{margin:0 0 4px;font-size:14px;color:#fff}
+  #modal .sub{color:var(--dim);font-size:11.5px;margin-bottom:12px;line-height:1.6}
   #modal table{min-width:0}
   #modal td{white-space:normal}
   #modal .fn{color:var(--dim);font-size:11px;line-height:1.6;margin-top:10px}
-  #closeModal{float:right}
-  @media (max-width:640px){ .stat{min-width:110px} input[type=text]{width:160px} }
+  #closeModal{float:right;background:var(--amber);border:none;color:#000;font-family:inherit;font-weight:700;padding:4px 12px;cursor:pointer;font-size:11.5px}
+
+  @media (max-width:820px){
+    .layout{grid-template-columns:1fr}
+    aside{position:static;max-height:none;border-right:none;border-bottom:1px solid var(--line)}
+    .clock{display:none}
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="logo">INSIDER<span>/</span>CRAWLER</div>
-  <div class="tag"><span class="live-dot"></span>LIVE · SEC EDGAR FORM 4</div>
-  <div class="controls">
-    <input type="text" id="q" placeholder="TICKER OR COMPANY — e.g. MSFT" autocomplete="off">
-    <button id="searchBtn">SEARCH</button>
-    <button id="latestBtn" class="active">LATEST MARKET</button>
-  </div>
-</header>
+
+<div class="tape"><div class="track" id="tapeTrack"><span>EDGAR FEED — LOADING LATEST FORM 4 TRANSACTIONS…</span></div></div>
+
+<div class="topbar">
+  <div class="logo">INSIDER<span>TRADES</span> <span class="thin">CRAWLER</span></div>
+  <nav class="fnkeys">
+    <a id="fnLatest" class="on">F1 LATEST</a><a id="fnSearch">F2 SEARCH</a>
+  </nav>
+  <div class="clock"><span class="dot"></span>EDGAR <b>LIVE</b> · <span id="clock">—</span></div>
+</div>
+
+<div class="cmdline">
+  <span class="prompt">&gt;</span>
+  <input type="text" id="q" placeholder="ENTER TICKER OR COMPANY — e.g. MSFT, AAPL, LUMEN…" autocomplete="off">
+  <button id="searchBtn">GO</button>
+  <button id="latestBtn" class="ghost active">LATEST MARKET</button>
+  <span class="hint">SRC: SEC EDGAR FORM 4</span>
+</div>
 <div id="matches"></div>
 
-<div id="summary">
-  <div class="stat"><div class="k">Transactions in view</div><div class="v" id="sRows">—</div></div>
-  <div class="stat"><div class="k">Open-market buys (P)</div><div class="v buy" id="sBuy">—</div></div>
-  <div class="stat"><div class="k">Open-market sells (S)</div><div class="v sell" id="sSell">—</div></div>
-  <div class="stat"><div class="k">Net open-market</div><div class="v" id="sNet">—</div></div>
-</div>
-<div id="viewtitle">Loading the latest insider filings from EDGAR…</div>
+<div class="layout">
+  <aside>
+    <div class="panel">
+      <h3><span class="buy">▲</span> Top buyers</h3>
+      <div id="sideBuyers"><div class="sempty">LOADING…</div></div>
+    </div>
+    <div class="panel">
+      <h3><span class="sell">▼</span> Top sellers</h3>
+      <div id="sideSellers"><div class="sempty">LOADING…</div></div>
+    </div>
+    <div class="panel">
+      <h3>Net flow (view)</h3>
+      <div class="netflow">
+        <div class="big" id="sideNet">—</div>
+        <div class="sub" id="sideNetSub">OPEN-MARKET P vs S IN VIEW</div>
+      </div>
+    </div>
+  </aside>
 
-<div id="status"></div>
-<div class="wrap">
-<table id="grid">
-  <thead><tr>
-    <th>Filed</th><th>Txn date</th><th>Insider</th><th>Issuer</th><th>Type</th>
-    <th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th><th class="num">Owned after</th>
-  </tr></thead>
-  <tbody id="rows"></tbody>
-</table>
-</div>
+  <main>
+    <div class="strip">
+      <div class="cell"><div class="k">Transactions in view</div><div class="v amber" id="sRows">—</div></div>
+      <div class="cell"><div class="k">Buys (P) value</div><div class="v buy" id="sBuy">—</div></div>
+      <div class="cell"><div class="k">Sells (S) value</div><div class="v sell" id="sSell">—</div></div>
+      <div class="cell"><div class="k">Net flow</div><div class="v" id="sNet">—</div></div>
+      <div class="cell"><div class="k">Buy / sell count</div><div class="v" id="sCount">—</div></div>
+      <div class="cell"><div class="k">Largest trade</div><div class="v cyan" id="sLargest">—</div></div>
+    </div>
+    <div id="viewtitle">Loading the latest insider filings from EDGAR…</div>
 
-<footer>
-  Data: SEC EDGAR public filings (Form 4 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only.<br>
-  For information only — not financial advice. Insider activity is not a recommendation to buy or sell any security.
-</footer>
+    <div id="status"></div>
+    <div class="wrap">
+    <table id="grid">
+      <thead><tr>
+        <th>Filed</th><th>Txn date</th><th>Insider</th><th>Issuer</th><th>Type</th>
+        <th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th><th class="num">Owned after</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+
+    <footer>
+      <div>Data: <b>SEC EDGAR</b> public filings (Form 4 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only.</div>
+      <div class="advice">NOT FINANCIAL ADVICE</div>
+    </footer>
+  </main>
+</div>
 
 <div id="modal"><div class="box">
   <button id="closeModal">CLOSE ✕</button>
@@ -119,11 +211,20 @@ const $ = id => document.getElementById(id);
 const fmtNum = n => n === null || n === undefined ? "—" : Number(n).toLocaleString("en-US",{maximumFractionDigits:3});
 const fmtMoney = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{maximumFractionDigits:0});
 const fmtPrice = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:4});
+const fmtCompact = n => {
+  if (n === null || n === undefined) return "—";
+  const a = Math.abs(n);
+  if (a >= 1e9) return "$" + (n/1e9).toFixed(2) + "B";
+  if (a >= 1e6) return "$" + (n/1e6).toFixed(2) + "M";
+  if (a >= 1e3) return "$" + (n/1e3).toFixed(1) + "K";
+  return fmtMoney(n);
+};
 
 function codeClass(t){
   if (t.code === "P") return "buy";
   if (t.code === "S") return "sell";
-  if (t.code === "A" || t.code === "G") return "grant";
+  if (t.code === "A") return "grant";
+  if (t.code === "G") return "gift";
   return "other";
 }
 
@@ -134,13 +235,63 @@ function setStatus(msg, spin){
   s.innerHTML = (spin ? '<span class="spin"></span>' : "") + msg;
 }
 
-function renderSummary(sum){
+function renderSummary(sum, rows){
   $("sRows").textContent = sum.rows;
-  $("sBuy").textContent = fmtMoney(sum.open_market_buy_value) + "  (" + sum.open_market_buy_count + ")";
-  $("sSell").textContent = fmtMoney(sum.open_market_sell_value) + "  (" + sum.open_market_sell_count + ")";
+  $("sBuy").textContent = fmtMoney(sum.open_market_buy_value);
+  $("sSell").textContent = fmtMoney(sum.open_market_sell_value);
   const net = $("sNet");
-  net.textContent = fmtMoney(sum.net_open_market_value);
+  net.textContent = (sum.net_open_market_value > 0 ? "+" : "") + fmtMoney(sum.net_open_market_value);
   net.className = "v " + (sum.net_open_market_value >= 0 ? "buy" : "sell");
+  $("sCount").innerHTML = '<span class="buy">' + sum.open_market_buy_count + '</span> / <span class="sell">' + sum.open_market_sell_count + '</span>';
+  let largest = null;
+  for (const t of rows || []){ if (t.value !== null && t.value !== undefined && (!largest || t.value > largest.value)) largest = t; }
+  $("sLargest").textContent = largest ? (largest.issuer_ticker || "—") + " " + fmtCompact(largest.value) : "—";
+}
+
+function renderTape(rows){
+  const track = $("tapeTrack");
+  if (!rows || !rows.length){
+    track.innerHTML = "<span>NO TRANSACTIONS IN VIEW — TAPE IDLE</span>";
+    track.style.animation = "none";
+    return;
+  }
+  track.style.animation = "";
+  const items = rows.slice(0, 16).map(t => {
+    const cls = t.code === "P" ? "up" : t.code === "S" ? "dn" : "nt";
+    const verb = t.code === "P" ? "▲ BUY" : t.code === "S" ? "▼ SELL" : esc((t.code_label || t.code || "").toUpperCase());
+    return '<span><b>' + esc(t.issuer_ticker || "—") + '</b> <span class="' + cls + '">' + verb + " " +
+      fmtNum(t.shares) + " @ " + fmtPrice(t.price) + "</span></span>";
+  }).join("");
+  track.innerHTML = items + items; /* duplicated for the seamless -50% loop */
+}
+
+function renderSideList(el, rows){
+  el.innerHTML = "";
+  if (!rows.length){
+    el.innerHTML = '<div class="sempty">NONE IN VIEW</div>';
+    return;
+  }
+  for (const t of rows){
+    const d = document.createElement("div");
+    d.className = "srow";
+    d.innerHTML = "<div><div class='n'>" + esc(t.insider_name) + "</div><div class='t'>" + esc(t.issuer_ticker || "") + "</div></div>" +
+      "<div class='amt " + (t.code === "P" ? "buy" : "sell") + "'>" + fmtCompact(t.value) + "</div>";
+    d.title = "Show all Form 4 trades for " + (t.issuer_ticker || "");
+    if (t.issuer_ticker) d.addEventListener("click", () => loadCompany(t.issuer_ticker));
+    el.appendChild(d);
+  }
+}
+
+function renderSidebar(rows, sum){
+  const byValue = (a, b) => (b.value || 0) - (a.value || 0);
+  const buyers = (rows || []).filter(t => t.code === "P" && t.value).sort(byValue).slice(0, 5);
+  const sellers = (rows || []).filter(t => t.code === "S" && t.value).sort(byValue).slice(0, 5);
+  renderSideList($("sideBuyers"), buyers);
+  renderSideList($("sideSellers"), sellers);
+  const net = $("sideNet");
+  net.textContent = (sum.net_open_market_value > 0 ? "+" : "") + fmtCompact(sum.net_open_market_value);
+  net.className = "big " + (sum.net_open_market_value >= 0 ? "buy" : "sell");
+  $("sideNetSub").textContent = "BUYS " + fmtCompact(sum.open_market_buy_value) + " · SELLS " + fmtCompact(sum.open_market_sell_value);
 }
 
 function renderRows(rows){
@@ -149,15 +300,16 @@ function renderRows(rows){
   for (const t of rows){
     const tr = document.createElement("tr");
     const deriv = t.table === "derivative" ? '<span class="deriv">DERIV</span>' : "";
+    const valCls = t.code === "P" ? " class='num valbuy'" : t.code === "S" ? " class='num valsell'" : " class='num'";
     tr.innerHTML =
       "<td>" + (t.filed_date || "—") + "</td>" +
       "<td>" + (t.txn_date || "—") + "</td>" +
-      "<td><span class='insider'>" + esc(t.insider_name) + "</span><br><span class='role'>" + esc(t.insider_role) + "</span></td>" +
-      "<td><span class='ticker'>" + esc(t.issuer_ticker || "") + "</span> " + esc(t.issuer_name || "") + "</td>" +
+      "<td class='who'><span class='insider'>" + esc(t.insider_name) + "</span><br><span class='role'>" + esc(t.insider_role) + "</span></td>" +
+      "<td class='issuer' title='" + esc(t.issuer_name || "") + "'><span class='ticker'>" + esc(t.issuer_ticker || "") + "</span> " + esc(t.issuer_name || "") + "</td>" +
       "<td><span class='code " + codeClass(t) + "'>" + esc(t.code || "?") + "</span><span class='codelabel'>" + esc(t.code_label || "") + deriv + "</span></td>" +
       "<td class='num'>" + fmtNum(t.shares) + "</td>" +
       "<td class='num'>" + fmtPrice(t.price) + "</td>" +
-      "<td class='num'>" + fmtMoney(t.value) + "</td>" +
+      "<td" + valCls + ">" + fmtMoney(t.value) + "</td>" +
       "<td class='num'>" + fmtNum(t.owned_after) + "</td>";
     tr.title = "Click for the full filing";
     tr.addEventListener("click", () => showFiling(t.accession));
@@ -177,24 +329,31 @@ async function load(url, titleHtml){
     const r = await fetch(url);
     if (!r.ok) throw new Error("HTTP " + r.status);
     const data = await r.json();
-    renderSummary(data.summary);
+    renderSummary(data.summary, data.transactions);
     renderRows(data.transactions);
+    renderTape(data.transactions);
+    renderSidebar(data.transactions, data.summary);
     $("viewtitle").innerHTML = titleHtml + " · updated " + new Date(data.generated_at).toLocaleTimeString();
     if (!data.transactions.length) setStatus("No Form 4 transactions found for this view. Try another ticker or check back later — filings arrive throughout the US trading day.", false);
     else setStatus("", false);
   } catch (e) {
+    renderTape([]);
+    $("sideBuyers").innerHTML = '<div class="sempty">NO DATA</div>';
+    $("sideSellers").innerHTML = '<div class="sempty">NO DATA</div>';
     setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
   }
 }
 
 function loadLatest(){
   $("latestBtn").classList.add("active");
+  $("fnLatest").classList.add("on");
   $("matches").style.display = "none";
   load("/api/latest", "<b>LATEST MARKET</b> — most recent Form 4 insider transactions across all issuers");
 }
 
 async function loadCompany(ticker){
   $("latestBtn").classList.remove("active");
+  $("fnLatest").classList.remove("on");
   load("/api/company/" + encodeURIComponent(ticker),
        "<b>" + esc(ticker) + "</b> — recent Form 4 insider transactions for this issuer");
 }
@@ -265,11 +424,21 @@ async function showFiling(accession){
   }
 }
 
+function tickClock(){
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  $("clock").textContent = d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()) +
+    " · " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + " LOCAL";
+}
+setInterval(tickClock, 1000); tickClock();
+
 $("closeModal").addEventListener("click", () => $("modal").style.display = "none");
 $("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").style.display = "none"; });
 $("searchBtn").addEventListener("click", doSearch);
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 $("latestBtn").addEventListener("click", loadLatest);
+$("fnLatest").addEventListener("click", e => { e.preventDefault(); loadLatest(); });
+$("fnSearch").addEventListener("click", e => { e.preventDefault(); $("q").focus(); });
 loadLatest();
 </script>
 </body>

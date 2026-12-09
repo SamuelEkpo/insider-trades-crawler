@@ -7,6 +7,7 @@ services:
   - type: web
     name: insider-trades-api
     runtime: python
+    plan: free
     branch: main
     autoDeploy: true
     buildCommand: pip install -r requirements.txt
@@ -19,6 +20,7 @@ services:
   - type: web
     name: insider-trades-crawler
     runtime: static
+    plan: free
     branch: main
     autoDeploy: true
     buildCommand: ""
@@ -26,4 +28,4 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://insider-trades-api.onrender.com/api/*
+        destination: https://insider-trades-api-zr0e.onrender.com/api/*
