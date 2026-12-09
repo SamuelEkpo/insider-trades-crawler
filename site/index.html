@@ -36,6 +36,17 @@
   .fnkeys a{color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:2px 7px;font-weight:600;font-size:11px;cursor:pointer}
   .fnkeys a:hover{background:#b5b5b5;text-decoration:none}
   .fnkeys a.on{background:var(--amber)}
+  /* ── six-crawler switcher strip ─────────────────────────── */
+  .crawltabs{display:flex;gap:4px;align-items:stretch;background:#000;border-bottom:1px solid #333;padding:5px 10px;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  .crawltabs a{flex:0 0 auto;color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:3px 9px;font-weight:700;font-size:11.5px;cursor:pointer;letter-spacing:.3px}
+  .crawltabs a:hover{background:#b5b5b5;text-decoration:none}
+  .crawltabs a.on{background:var(--amber)}
+  .crawltabs a .cnt{display:inline-block;background:rgba(0,0,0,.28);color:inherit;padding:0 5px;margin-left:5px;font-weight:700}
+  .crawltabs .tabmeta{margin-left:auto;align-self:center;color:var(--faint);font-size:10.5px;letter-spacing:.6px;padding-left:14px;flex:0 0 auto}
+  .crawltabs .tabmeta b{color:var(--green)}
+  .srow .rk{color:var(--faint);font-weight:700;margin-right:7px}
+  td.rank,th.rank{color:var(--faint);font-weight:700}
+
   .clock{margin-left:auto;color:var(--green);font-weight:600;white-space:nowrap;font-size:11.5px}
   .clock b{color:var(--amber)}
   .clock .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulse 2s infinite;vertical-align:0}
@@ -151,18 +162,19 @@
 
 <div class="topbar">
   <div class="logo">INSIDER<span>TRADES</span> <span class="thin">CRAWLER</span></div>
-  <nav class="fnkeys">
-    <a id="fnLatest" class="on">F1 LATEST</a><a id="fnSearch">F2 SEARCH</a>
-  </nav>
   <div class="clock"><span class="dot"></span>EDGAR <b>LIVE</b> · <span id="clock">—</span></div>
+</div>
+
+<div class="crawltabs" id="crawltabs">
+  <a data-crawler="latest" class="on">F1 LATEST<span class="cnt" id="cnt-latest">—</span></a><a data-crawler="buys">F2 BUYS<span class="cnt" id="cnt-buys">—</span></a><a data-crawler="sells">F3 SELLS<span class="cnt" id="cnt-sells">—</span></a><a data-crawler="whales">F4 WHALES ≥$1M<span class="cnt" id="cnt-whales">—</span></a><a data-crawler="csuite">F5 C-SUITE<span class="cnt" id="cnt-csuite">—</span></a><a data-crawler="active">F6 ACTIVE<span class="cnt" id="cnt-active">—</span></a>
+  <span class="tabmeta" id="tabmeta">SIX LIVE CRAWLERS · AUTO-REFRESH 60S</span>
 </div>
 
 <div class="cmdline">
   <span class="prompt">&gt;</span>
   <input type="text" id="q" placeholder="ENTER TICKER OR COMPANY — e.g. MSFT, AAPL, LUMEN…" autocomplete="off">
   <button id="searchBtn">GO</button>
-  <button id="latestBtn" class="ghost active">LATEST MARKET</button>
-  <span class="hint">SRC: SEC EDGAR FORM 4</span>
+  <span class="hint">SEARCH OVERRIDES THE CRAWLER VIEW · KEYS 1–6 SWITCH CRAWLERS</span>
 </div>
 <div id="matches"></div>
 
@@ -183,6 +195,10 @@
         <div class="sub" id="sideNetSub">OPEN-MARKET P vs S IN VIEW</div>
       </div>
     </div>
+    <div class="panel">
+      <h3>Most active</h3>
+      <div id="sideActive"><div class="sempty">LOADING…</div></div>
+    </div>
   </aside>
 
   <main>
@@ -199,7 +215,7 @@
     <div id="status"></div>
     <div class="wrap">
     <table id="grid">
-      <thead><tr>
+      <thead id="gridhead"><tr>
         <th>Filed</th><th>Txn date</th><th>Insider</th><th>Issuer</th><th>Type</th>
         <th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th><th class="num">Owned after</th>
       </tr></thead>
@@ -234,6 +250,17 @@ const fmtCompact = n => {
   if (a >= 1e3) return "$" + (n/1e3).toFixed(1) + "K";
   return fmtMoney(n);
 };
+const fmtTime = iso => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const p = n => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+};
+
+function esc(s){
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
 
 function codeClass(t){
   if (t.code === "P") return "buy";
@@ -249,6 +276,21 @@ function setStatus(msg, spin){
   s.style.display = "block";
   s.innerHTML = (spin ? '<span class="spin"></span>' : "") + msg;
 }
+
+/* ── six crawlers: state ─────────────────────────────────── */
+const CRAWLER_META = {
+  latest: { tab: "F1 LATEST",  desc: "newest Form 4 transactions across all issuers" },
+  buys:   { tab: "F2 BUYS",    desc: "open-market purchases only (code P)" },
+  sells:  { tab: "F3 SELLS",   desc: "open-market sales only (code S)" },
+  whales: { tab: "F4 WHALES",  desc: "single trades worth $1,000,000 or more (non-derivative, as reported)" },
+  csuite: { tab: "F5 C-SUITE", desc: "trades by CEOs, CFOs, COOs, Presidents and Chiefs" },
+  active: { tab: "F6 ACTIVE",  desc: "issuers ranked by Form 4 activity in the current pull — click a row for the company" }
+};
+const CRAWLER_ORDER = ["latest", "buys", "sells", "whales", "csuite", "active"];
+let crawlersData = null;        // last /api/crawlers payload
+let mode = "crawler";           // "crawler" | "company" (search overrides)
+let currentCrawler = "latest";
+const TX_HEAD = $("gridhead").innerHTML;
 
 function renderSummary(sum, rows){
   $("sRows").textContent = sum.rows;
@@ -309,7 +351,27 @@ function renderSidebar(rows, sum){
   $("sideNetSub").textContent = "BUYS " + fmtCompact(sum.open_market_buy_value) + " · SELLS " + fmtCompact(sum.open_market_sell_value);
 }
 
+function renderActivePanel(companies){
+  const el = $("sideActive");
+  el.innerHTML = "";
+  if (!companies || !companies.length){
+    el.innerHTML = '<div class="sempty">NO DATA</div>';
+    return;
+  }
+  for (const c of companies.slice(0, 5)){
+    const d = document.createElement("div");
+    d.className = "srow";
+    d.innerHTML = "<div><div class='n'><span class='rk'>" + c.rank + "</span>" + esc(c.issuer_ticker || "") +
+      "</div><div class='t'>" + esc(c.issuer_name || "") + "</div></div>" +
+      "<div class='amt'>" + c.txn_count + " TXN</div>";
+    d.title = "Show all Form 4 trades for " + (c.issuer_ticker || "");
+    if (c.issuer_ticker) d.addEventListener("click", () => loadCompany(c.issuer_ticker));
+    el.appendChild(d);
+  }
+}
+
 function renderRows(rows){
+  $("gridhead").innerHTML = TX_HEAD;
   const tb = $("rows");
   tb.innerHTML = "";
   for (const t of rows){
@@ -332,45 +394,114 @@ function renderRows(rows){
   }
 }
 
-function esc(s){
-  if (s === null || s === undefined) return "";
-  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-
-async function load(url, titleHtml){
-  setStatus("Fetching live filings from SEC EDGAR — first load can take a few seconds…", true);
-  $("rows").innerHTML = "";
-  try {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const data = await r.json();
-    renderSummary(data.summary, data.transactions);
-    renderRows(data.transactions);
-    renderTape(data.transactions);
-    renderSidebar(data.transactions, data.summary);
-    $("viewtitle").innerHTML = titleHtml + " · updated " + new Date(data.generated_at).toLocaleTimeString();
-    if (!data.transactions.length) setStatus("No Form 4 transactions found for this view. Try another ticker or check back later — filings arrive throughout the US trading day.", false);
-    else setStatus("", false);
-  } catch (e) {
-    renderTape([]);
-    $("sideBuyers").innerHTML = '<div class="sempty">NO DATA</div>';
-    $("sideSellers").innerHTML = '<div class="sempty">NO DATA</div>';
-    setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
+function renderActiveTable(companies){
+  $("gridhead").innerHTML = "<tr><th class='rank'>#</th><th>Ticker</th><th>Issuer</th>" +
+    "<th class='num'>Transactions</th><th class='num'>Total value</th><th class='num'>Buys (P)</th>" +
+    "<th class='num'>Sells (S)</th><th>Last filed</th></tr>";
+  const tb = $("rows");
+  tb.innerHTML = "";
+  for (const c of companies){
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      "<td class='rank'>" + c.rank + "</td>" +
+      "<td><span class='ticker'>" + esc(c.issuer_ticker || "") + "</span></td>" +
+      "<td class='issuer' title='" + esc(c.issuer_name || "") + "'>" + esc(c.issuer_name || "") + "</td>" +
+      "<td class='num'>" + fmtNum(c.txn_count) + "</td>" +
+      "<td class='num'>" + fmtMoney(c.total_value) + "</td>" +
+      "<td class='num buy'>" + fmtNum(c.buy_count) + "</td>" +
+      "<td class='num sell'>" + fmtNum(c.sell_count) + "</td>" +
+      "<td>" + (c.last_filed || "—") + "</td>";
+    tr.title = "Show all Form 4 trades for " + (c.issuer_ticker || "");
+    if (c.issuer_ticker) tr.addEventListener("click", () => loadCompany(c.issuer_ticker));
+    tb.appendChild(tr);
   }
 }
 
-function loadLatest(){
-  $("latestBtn").classList.add("active");
-  $("fnLatest").classList.add("on");
-  $("matches").style.display = "none";
-  load("/api/latest", "<b>LATEST MARKET</b> — most recent Form 4 insider transactions across all issuers");
+function setActiveTab(){
+  document.querySelectorAll("#crawltabs a[data-crawler]").forEach(a => {
+    a.classList.toggle("on", mode === "crawler" && a.dataset.crawler === currentCrawler);
+  });
+}
+
+function renderCrawler(name){
+  if (!crawlersData) return;
+  currentCrawler = name;
+  mode = "crawler";
+  setActiveTab();
+  const c = crawlersData.crawlers[name];
+  const meta = CRAWLER_META[name];
+  const asOf = fmtTime(crawlersData.dataset_fetched_at || crawlersData.generated_at);
+  if (name === "active"){
+    renderActiveTable(c.companies);
+    const latest = crawlersData.crawlers.latest;
+    renderSummary(latest.summary, latest.transactions);   /* strip = whole dataset */
+    renderSidebar(latest.transactions, latest.summary);
+    $("viewtitle").innerHTML = "<b>" + meta.tab + "</b> — " + meta.desc +
+      " · " + c.count + " issuers ranked · data as of " + asOf;
+    setStatus(c.companies.length ? "" :
+      "No issuer activity in the current pull yet — filings arrive throughout the US trading day.", false);
+    return;
+  }
+  renderRows(c.transactions);
+  renderSummary(c.summary, c.transactions);
+  renderSidebar(c.transactions, c.summary);
+  $("viewtitle").innerHTML = "<b>" + meta.tab + "</b> — " + meta.desc +
+    " · " + c.count + " transactions · data as of " + asOf;
+  setStatus(c.transactions.length ? "" :
+    "No transactions in this crawler right now — filings arrive throughout the US trading day.", false);
+}
+
+function updateCrawlerChrome(){
+  if (!crawlersData) return;
+  for (const name of CRAWLER_ORDER){
+    $("cnt-" + name).textContent = crawlersData.crawlers[name].count;
+  }
+  $("tabmeta").innerHTML = "SIX LIVE CRAWLERS · <b>" + crawlersData.source_rows +
+    " TXNS</b> · DATA " + fmtTime(crawlersData.dataset_fetched_at || crawlersData.generated_at) +
+    " · AUTO-REFRESH 60S";
+  renderActivePanel(crawlersData.crawlers.active.companies);
+  renderTape(crawlersData.crawlers.latest.transactions);
+}
+
+async function fetchCrawlers(silent){
+  if (!silent) setStatus("Fetching live filings from SEC EDGAR — the deep pull can take a few seconds…", true);
+  try {
+    const r = await fetch("/api/crawlers");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    crawlersData = await r.json();
+    updateCrawlerChrome();
+    if (mode === "crawler") renderCrawler(currentCrawler);
+    else if (!silent) setStatus("", false);
+  } catch (e) {
+    if (!silent){
+      renderTape([]);
+      setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
+    } else {
+      $("tabmeta").innerHTML = "REFRESH FAILED — SHOWING LAST GOOD DATA · RETRY IN 60S";
+    }
+  }
 }
 
 async function loadCompany(ticker){
-  $("latestBtn").classList.remove("active");
-  $("fnLatest").classList.remove("on");
-  load("/api/company/" + encodeURIComponent(ticker),
-       "<b>" + esc(ticker) + "</b> — recent Form 4 insider transactions for this issuer");
+  mode = "company";
+  setActiveTab();
+  $("matches").style.display = "none";
+  setStatus("Fetching live filings from SEC EDGAR — first load can take a few seconds…", true);
+  $("rows").innerHTML = "";
+  try {
+    const r = await fetch("/api/company/" + encodeURIComponent(ticker));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    renderRows(data.transactions);
+    renderSummary(data.summary, data.transactions);
+    renderSidebar(data.transactions, data.summary);
+    $("viewtitle").innerHTML = "<b>" + esc(ticker) + "</b> — recent Form 4 insider transactions for this issuer" +
+      " · updated " + new Date(data.generated_at).toLocaleTimeString();
+    if (!data.transactions.length) setStatus("No Form 4 transactions found for this issuer. Filings arrive throughout the US trading day.", false);
+    else setStatus("", false);
+  } catch (e) {
+    setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
+  }
 }
 
 async function doSearch(){
@@ -451,10 +582,16 @@ $("closeModal").addEventListener("click", () => $("modal").style.display = "none
 $("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").style.display = "none"; });
 $("searchBtn").addEventListener("click", doSearch);
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
-$("latestBtn").addEventListener("click", loadLatest);
-$("fnLatest").addEventListener("click", e => { e.preventDefault(); loadLatest(); });
-$("fnSearch").addEventListener("click", e => { e.preventDefault(); $("q").focus(); });
-loadLatest();
+document.querySelectorAll("#crawltabs a[data-crawler]").forEach(a => {
+  a.addEventListener("click", () => { $("matches").style.display = "none"; renderCrawler(a.dataset.crawler); });
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  const idx = ["1","2","3","4","5","6"].indexOf(e.key);
+  if (idx >= 0 && crawlersData){ $("matches").style.display = "none"; renderCrawler(CRAWLER_ORDER[idx]); }
+});
+fetchCrawlers(false);
+setInterval(() => fetchCrawlers(true), 60000);
 </script>
 </body>
 </html>

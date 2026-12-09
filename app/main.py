@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .edgar import EdgarClient, flatten, summarize
+from .edgar import EdgarClient, build_crawlers, flatten, summarize
 
 SITE_DIR = Path(__file__).resolve().parent.parent / "site"
 
@@ -42,6 +42,26 @@ async def latest(
         "view": "latest",
         "transactions": rows,
         "summary": summarize(rows),
+    }
+
+
+@app.get("/api/crawlers")
+async def crawlers(
+    days: int = Query(2, ge=1, le=5),
+    max_filings: int = Query(120, ge=20, le=200),
+):
+    """All six live crawlers, computed server-side from one deep EDGAR pull:
+    latest, buys (P), sells (S), whales (value >= $1M), c-suite officers,
+    and most-active issuers. Slices share the /api/latest cache TTLs."""
+    rows, fetched_at = await edgar.crawlers_dataset(
+        days=days, max_filings=max_filings
+    )
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "dataset_fetched_at": fetched_at,
+        "view": "crawlers",
+        "source_rows": len(rows),
+        "crawlers": build_crawlers(rows),
     }
 
 

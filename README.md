@@ -8,12 +8,27 @@ from SEC EDGAR public filings in near-real time.
 
 ## What it does
 
-- **Latest market feed** — the most recent Form 4 transactions across all
-  issuers, as they are filed.
+- **Six live crawlers** — one deep EDGAR pull (the ~120 most recent Form 4
+  filings market-wide), sliced six ways server-side. Switch with the F-key
+  tabs (or number keys 1–6); every tab shows a live count, the view shows the
+  dataset time, and the visible crawler auto-refreshes every 60 seconds:
+  1. **F1 LATEST** — every transaction in the pull, newest first.
+  2. **F2 BUYS** — open-market purchases only (transaction code `P`).
+  3. **F3 SELLS** — open-market sales only (code `S`).
+  4. **F4 WHALES** — single trades worth **$1,000,000 or more** (non-derivative
+     rows with a computed value only).
+  5. **F5 C-SUITE** — trades by officers whose title is CEO, CFO, COO, Chief
+     Executive / Financial / Operating, or President (Vice Presidents and
+     directors / 10% owners without such a title are excluded).
+  6. **F6 ACTIVE** — issuers ranked by activity in the current pull
+     (transaction count, then total value); click a row — or the Most Active
+     sidebar panel — to load that company.
 - **Company search** — type a ticker or company name (e.g. `MSFT`) to see that
-  issuer's recent insider transactions.
-- **Filing detail** — click any row for the full filing: every transaction,
-  footnotes as reported, and a link to the source document on EDGAR.
+  issuer's recent insider transactions. Search overrides the crawler view;
+  click any crawler tab to go back.
+- **Filing detail** — click any transaction row for the full filing: every
+  transaction, footnotes as reported, and a link to the source document on
+  EDGAR.
 - **Honest summary strip** — open-market buy vs sell value computed only from
   the rows on screen. No fake stats, no mock data: every figure comes from a
   real filing.
@@ -35,7 +50,13 @@ reported.
 ## Stack
 
 - **Backend:** FastAPI (Python) — `app/`
-  - `GET /api/latest` — latest Form 4 transactions market-wide
+  - `GET /api/crawlers` — all six crawlers in one payload, computed from a
+    single deep pull (query params: `days`, `max_filings`). Each slice
+    carries its transactions, a summary, and a count; `active` carries the
+    ranked issuer list. `dataset_fetched_at` reports when the underlying
+    EDGAR data was actually pulled (slices share the `/api/latest` cache
+    TTLs — 180 s for the market pull, 1 h per filing).
+  - `GET /api/latest` — latest Form 4 transactions market-wide (shallow pull)
   - `GET /api/company/{ticker}` — one issuer's recent Form 4 transactions
   - `GET /api/companies?q=` — ticker/company resolution
   - `GET /api/filing/{accession}` — full parsed filing incl. footnotes

@@ -8,9 +8,10 @@ aggressively in memory.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
@@ -137,7 +138,9 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
                 "issuer_ticker": _txt(issuer, "issuerTradingSymbol"),
                 "issuer_cik": _txt(issuer, "issuerCik"),
                 "insider_name": _txt(owner_id, "rptOwnerName"),
+                "insider_cik": _txt(owner_id, "rptOwnerCik"),
                 "insider_role": ", ".join(roles) if roles else "—",
+                "officer_title": title,
                 "security_title": _txt(txn_el, "securityTitle"),
                 "underlying_title": underlying,
                 "table": table_kind,
@@ -175,6 +178,7 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
         "issuer_ticker": _txt(issuer, "issuerTradingSymbol"),
         "issuer_cik": _txt(issuer, "issuerCik"),
         "insider_name": _txt(owner_id, "rptOwnerName"),
+        "insider_cik": _txt(owner_id, "rptOwnerCik"),
         "insider_role": ", ".join(roles) if roles else "—",
         "transactions": transactions,
         "footnotes": footnotes,
@@ -367,6 +371,27 @@ class EdgarClient:
         self._store(cache_key, result)
         return result
 
+    def cache_timestamp(self, key: str) -> str | None:
+        """Wall-clock ISO time at which a cache entry was stored (or None)."""
+        hit = self._cache.get(key)
+        if hit is None:
+            return None
+        age = time.monotonic() - hit[0]
+        return (datetime.now(timezone.utc) - timedelta(seconds=age)).isoformat()
+
+    async def crawlers_dataset(
+        self, days: int = 2, max_filings: int = 120
+    ) -> tuple[list[dict], str | None]:
+        """Deep market-wide pull that feeds all six crawlers.
+
+        Returns (flattened transaction rows, dataset_fetched_at ISO string).
+        Filing-level parses are shared with the other endpoints via the
+        per-accession cache, so the deep pull only pays full price once.
+        """
+        filings = await self.latest_form4(days=days, max_filings=max_filings)
+        fetched_at = self.cache_timestamp(f"latest:{days}:{max_filings}")
+        return flatten(filings), fetched_at
+
     async def company_form4(self, cik: int, max_filings: int = 15) -> list[dict]:
         """Recent Form 4 filings for one issuer, via the submissions API."""
         cache_key = f"company:{cik}:{max_filings}"
@@ -419,3 +444,107 @@ def flatten(filings: list[dict]) -> list[dict]:
         reverse=True,
     )
     return rows
+
+
+# ---- the six crawlers ----------------------------------------------------
+# Every slice below is computed server-side from the same parsed dataset —
+# no slice ever invents rows the filings do not contain.
+
+WHALE_MIN_VALUE = 1_000_000  # total value (USD) at/above which a trade is a "whale"
+
+_CSUITE_PATTERNS = [
+    re.compile(r"\bCEO\b", re.IGNORECASE),
+    re.compile(r"\bCFO\b", re.IGNORECASE),
+    re.compile(r"\bCOO\b", re.IGNORECASE),
+    re.compile(r"Chief Executive", re.IGNORECASE),
+    re.compile(r"Chief Financial", re.IGNORECASE),
+    re.compile(r"Chief Operating", re.IGNORECASE),
+]
+_PRESIDENT_RE = re.compile(r"President", re.IGNORECASE)
+_VICE_PRESIDENT_RE = re.compile(r"Vice President", re.IGNORECASE)
+
+
+def is_csuite_title(title: str | None) -> bool:
+    """True when an officer title is a C-suite title.
+
+    Matches CEO / CFO / COO (as standalone abbreviations), Chief Executive,
+    Chief Financial, Chief Operating, and President — but not Vice President
+    (a VP title is not the top job). Directors and 10% owners carry no
+    officer title and therefore never match.
+    """
+    if not title:
+        return False
+    if any(p.search(title) for p in _CSUITE_PATTERNS):
+        return True
+    if _PRESIDENT_RE.search(title) and not _VICE_PRESIDENT_RE.search(title):
+        return True
+    return False
+
+
+def rank_active(rows: list[dict], limit: int = 10) -> list[dict]:
+    """Issuers ranked by filing activity in the dataset: most transactions
+    first, total reported value as the tiebreak."""
+    by_issuer: dict[str, dict] = {}
+    for t in rows:
+        key = t.get("issuer_cik") or t.get("issuer_ticker") or t.get("issuer_name") or "?"
+        agg = by_issuer.setdefault(
+            key,
+            {
+                "issuer_cik": t.get("issuer_cik"),
+                "issuer_ticker": t.get("issuer_ticker"),
+                "issuer_name": t.get("issuer_name"),
+                "txn_count": 0,
+                "total_value": 0.0,
+                "buy_count": 0,
+                "sell_count": 0,
+                "last_filed": None,
+            },
+        )
+        agg["txn_count"] += 1
+        if t.get("value") is not None:
+            agg["total_value"] += t["value"]
+        if t.get("code") == "P":
+            agg["buy_count"] += 1
+        elif t.get("code") == "S":
+            agg["sell_count"] += 1
+        filed = t.get("filed_date")
+        if filed and (agg["last_filed"] is None or filed > agg["last_filed"]):
+            agg["last_filed"] = filed
+    ranked = sorted(
+        by_issuer.values(),
+        key=lambda a: (a["txn_count"], a["total_value"]),
+        reverse=True,
+    )
+    for rank, agg in enumerate(ranked[:limit], start=1):
+        agg["rank"] = rank
+        agg["total_value"] = round(agg["total_value"], 2)
+    return ranked[:limit]
+
+
+def _slice(rows: list[dict]) -> dict:
+    return {
+        "count": len(rows),
+        "transactions": rows,
+        "summary": summarize(rows),
+    }
+
+
+def build_crawlers(rows: list[dict]) -> dict:
+    """Compute all six crawler views from one flattened dataset."""
+    buys = [t for t in rows if t["code"] == "P"]
+    sells = [t for t in rows if t["code"] == "S"]
+    # `value` is only ever set for non-derivative trades (shares x price as
+    # reported), so the whale slice is automatically non-derivative only.
+    whales = [
+        t for t in rows if t.get("value") is not None and t["value"] >= WHALE_MIN_VALUE
+    ]
+    csuite = [t for t in rows if is_csuite_title(t.get("officer_title"))]
+    active = rank_active(rows)
+    return {
+        "latest": _slice(rows),
+        "buys": _slice(buys),
+        "sells": _slice(sells),
+        "whales": _slice(whales),
+        "csuite": _slice(csuite),
+        "active": {"count": len(active), "companies": active},
+    }
