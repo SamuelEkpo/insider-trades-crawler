@@ -18,6 +18,13 @@ the latest pull.
   EDGAR pull: **F1 Latest**, **F2 Buys** (code P), **F3 Sells** (code S),
   **F4 Whales** (single trades ≥ $1M), **F5 C-Suite** (CEO / CFO / COO /
   President / Chief titles), **F6 Most Active** issuers. Auto-refresh 60s.
+- **Spider webs** (home screen, TABLE / SPIDER WEB toggle) — one animated
+  web per crawler, spun from that crawler's own live rows: company nodes
+  (the biggest at the hub), insider nodes on the outer ring, and a strand
+  only where the filings link that insider to that company (green =
+  buy-dominant, red = sell-dominant, amber = mixed). A slice with no
+  linked trades shows an honest empty web. Clicking a node opens its
+  company page or insider profile.
 - **Company search** — ticker or company name (e.g. `MSFT`) shows that
   issuer's recent live filings; clicking a company name anywhere opens its
   **stored company page**.
