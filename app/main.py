@@ -39,9 +39,12 @@ ingestor = Ingestor(store)
 
 
 # --------------------------------------------------------------------------
-# Access gate
+# Access gate. The public landing page (/), health checks and the login
+# flow stay public; everything else — all data endpoints AND the terminal
+# app at /app.html — requires the session cookie. The landing page carries
+# no live data: its tape is static illustrative content baked into the HTML.
 # --------------------------------------------------------------------------
-_GATE_EXEMPT = {"/api/health", "/api/login", "/login", "/login.html"}
+_GATE_EXEMPT = {"/", "/index.html", "/api/health", "/api/login", "/login", "/login.html"}
 
 
 class GateMiddleware(BaseHTTPMiddleware):
@@ -352,6 +355,17 @@ def alerts_seen():
 @app.get("/")
 async def index():
     return FileResponse(SITE_DIR / "index.html")
+
+
+@app.get("/index.html")
+async def index_html():
+    return FileResponse(SITE_DIR / "index.html")
+
+
+@app.get("/app.html")
+async def terminal():
+    # The terminal app — the GateMiddleware keeps this behind the login.
+    return FileResponse(SITE_DIR / "app.html")
 
 
 if SITE_DIR.exists():

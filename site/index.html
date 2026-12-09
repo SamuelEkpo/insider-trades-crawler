@@ -1,1151 +1,303 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sterling Trade Bot — SEC Form 4 Terminal</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STERLING TRADE BOT — SEC Form 4 Insider Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#050505; --panel:#0a0a0a; --panel2:#0d0d0d; --panel3:#111111; --line:#2a2a2a; --line2:#1c1c1c;
-    --text:#d6d6d6; --dim:#8a8a8a; --faint:#5c5c5c;
-    --amber:#ffb000; --green:#22ff88; --red:#ff3b5c; --cyan:#4dd8ff; --purple:#c792ea; --grey:#9a9a9a;
-    --mono:"IBM Plex Mono","JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --bg:#050505; --panel:#0a0a0a; --panel2:#0e0e0e;
+    --line:#2a2a2a; --line-dim:#1c1c1c;
+    --amber:#ffb400; --amber-dim:#8a6200;
+    --green:#22ff88; --red:#ff3b5c;
+    --txt:#e8e8e8; --mut:#8f8f8f; --dim:#5c5c5c;
+    --mono:'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px}
-  a{color:var(--cyan);text-decoration:none}
-  a:hover{text-decoration:underline}
-  .buy{color:var(--green)} .sell{color:var(--red)} .amber{color:var(--amber)} .cyan{color:var(--cyan)}
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:var(--amber);color:#000}
 
-  /* ── ticker tape (Trading Desk) ─────────────────────────── */
-  .tape{background:#000;border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;padding:5px 0}
-  .tape .track{display:inline-block;animation:tape 55s linear infinite;will-change:transform}
+  /* ---------- TAPE ---------- */
+  .tape{border-bottom:1px solid var(--line);background:#000;overflow:hidden;white-space:nowrap;height:34px;display:flex;align-items:center}
+  .tape .track{display:inline-block;animation:tape 45s linear infinite;will-change:transform}
   .tape:hover .track{animation-play-state:paused}
-  .tape span{margin:0 22px;font-size:11.5px;color:var(--dim)}
-  .tape b{color:var(--amber);font-weight:700}
-  .tape .up{color:var(--green)} .tape .dn{color:var(--red)} .tape .nt{color:var(--dim)}
   @keyframes tape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .tape span{margin-right:56px;font-size:12px;letter-spacing:.04em;color:var(--mut)}
+  .tape b{color:var(--txt);font-weight:600}
+  .tape .buy{color:var(--green)} .tape .sell{color:var(--red)} .tape .grant{color:var(--amber)}
+  .tape .src{color:var(--dim)}
 
-  /* ── topbar (Bloomberg Terminal) ────────────────────────── */
-  .topbar{background:var(--panel2);border-bottom:2px solid var(--amber);padding:6px 10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .logo{color:var(--amber);font-weight:700;font-size:15px;letter-spacing:1px;white-space:nowrap}
-  .logo span{color:#fff}
-  .logo .thin{color:#666;font-weight:400}
-  .fnkeys{display:flex;gap:4px}
-  .fnkeys a{color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:2px 7px;font-weight:600;font-size:11px;cursor:pointer}
-  .fnkeys a:hover{background:#b5b5b5;text-decoration:none}
-  .fnkeys a.on{background:var(--amber)}
-  /* ── six-crawler switcher strip ─────────────────────────── */
-  .crawltabs{display:flex;gap:4px;align-items:stretch;background:#000;border-bottom:1px solid #333;padding:5px 10px;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
-  .crawltabs a{flex:0 0 auto;color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:3px 9px;font-weight:700;font-size:11.5px;cursor:pointer;letter-spacing:.3px}
-  .crawltabs a:hover{background:#b5b5b5;text-decoration:none}
-  .crawltabs a.on{background:var(--amber)}
-  .crawltabs a .cnt{display:inline-block;background:rgba(0,0,0,.28);color:inherit;padding:0 5px;margin-left:5px;font-weight:700}
-  .crawltabs .tabmeta{margin-left:auto;align-self:center;color:var(--faint);font-size:10.5px;letter-spacing:.6px;padding-left:14px;flex:0 0 auto}
-  .crawltabs .tabmeta b{color:var(--green)}
-  .srow .rk{color:var(--faint);font-weight:700;margin-right:7px}
-  td.rank,th.rank{color:var(--faint);font-weight:700}
+  /* ---------- TOPBAR ---------- */
+  .topbar{display:flex;align-items:center;gap:18px;padding:16px 28px;border-bottom:2px solid var(--amber);flex-wrap:wrap}
+  .wordmark{font-size:21px;font-weight:700;letter-spacing:.06em}
+  .wordmark .a{color:var(--amber)} .wordmark .w{color:#fff} .wordmark .thin{color:var(--mut);font-weight:400}
+  .tag{font-size:11px;letter-spacing:.22em;color:#000;background:var(--amber);padding:3px 9px;font-weight:700}
+  .topbar nav{margin-left:auto;display:flex;gap:26px;font-size:12px;letter-spacing:.14em;color:var(--mut)}
+  .topbar nav a:hover{color:var(--amber)}
+  .btn{display:inline-block;background:var(--amber);color:#000;font-family:var(--mono);font-weight:700;letter-spacing:.1em;font-size:13px;padding:11px 22px;border:1px solid var(--amber);cursor:pointer;text-transform:uppercase}
+  .btn:hover{background:#ffc933}
+  .btn.ghost{background:transparent;color:var(--amber)}
+  .btn.ghost:hover{background:rgba(255,180,0,.08)}
+  .topbar .btn{padding:9px 18px}
 
-  .viewnav{display:flex;gap:4px;margin-left:10px}
-  .viewnav a{color:#0a0a0a;background:#8a8a8a;text-decoration:none;padding:2px 8px;font-weight:700;font-size:11px;cursor:pointer;letter-spacing:.4px}
-  .viewnav a:hover{background:#b5b5b5;text-decoration:none}
-  .viewnav a.on{background:var(--amber)}
-  .viewnav a .cnt{display:inline-block;background:rgba(0,0,0,.28);padding:0 5px;margin-left:5px;font-weight:700}
-  .viewnav a.alerts-on{background:var(--red);color:#fff}
+  /* ---------- LAYOUT ---------- */
+  .wrap{max-width:1240px;margin:0 auto;padding:0 28px}
+  section{padding:64px 0 8px}
+  .kicker{font-size:11px;letter-spacing:.28em;color:var(--amber);margin-bottom:14px}
+  .kicker::before{content:"> "}
+  h2{font-size:22px;font-weight:700;letter-spacing:.05em;margin-bottom:8px}
+  .sub{color:var(--mut);max-width:720px;font-size:14px}
 
-  /* ── platform views (company / insider / screen / watch / alerts) ── */
-  .view{display:none;padding:0 0 18px}
-  .view.on{display:block}
-  .viewhead{padding:12px 12px 8px;border-bottom:1px solid var(--line2);background:#000}
-  .viewhead h2{font-size:16px;color:#fff;letter-spacing:.5px}
-  .viewhead h2 .ticker{font-size:16px}
-  .viewhead .sub{color:var(--dim);font-size:11.5px;margin-top:3px;line-height:1.6}
-  .viewhead .sub b{color:var(--amber)}
-  .wbtn{background:transparent;border:1px solid var(--amber);color:var(--amber);font-family:inherit;font-weight:700;padding:4px 12px;cursor:pointer;font-size:11.5px;letter-spacing:.5px;margin-top:8px}
-  .wbtn:hover{background:rgba(255,176,0,.12)}
-  .wbtn.on{background:var(--amber);color:#000}
-  .vsec{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--amber);padding:14px 12px 6px}
-  .vempty{padding:10px 12px;color:var(--faint);font-size:11.5px;line-height:1.6}
-  .lk-ins,.lk-co{cursor:pointer}
-  .lk-ins:hover,.lk-co:hover{text-decoration:underline;color:var(--amber)}
-  .brow{display:flex;align-items:center;gap:10px;padding:3px 12px;font-size:11px}
-  .brow .m{width:62px;color:var(--dim);flex:0 0 auto}
-  .brow .bar{flex:1;background:#141414;height:12px;position:relative;min-width:60px}
-  .brow .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--amber);opacity:.75}
-  .brow .bv{color:var(--text);white-space:nowrap}
-  .sform{padding:10px 12px;display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end;background:var(--panel);border-bottom:1px solid var(--line)}
-  .sform .fld{display:flex;flex-direction:column;gap:4px}
-  .sform label{color:#888;font-size:10px;letter-spacing:1px;text-transform:uppercase}
-  .sform input[type=text],.sform input[type=number],.sform input[type=date]{background:var(--panel3);border:1px solid #444;color:#fff;font-family:inherit;font-size:12px;padding:5px 8px;outline:none}
-  .sform input:focus{border-color:var(--amber)}
-  .sform .checks{display:flex;gap:10px;flex-wrap:wrap;padding-bottom:5px}
-  .sform .checks label{display:flex;gap:5px;align-items:center;color:var(--text);font-size:11.5px;letter-spacing:0;text-transform:none;cursor:pointer}
-  .sform button{background:var(--amber);border:1px solid var(--amber);color:#000;font-family:inherit;font-weight:700;padding:6px 16px;cursor:pointer;font-size:12px;letter-spacing:.5px}
-  .alertrow{display:flex;gap:10px;align-items:baseline;padding:6px 12px;border-bottom:1px solid var(--line2);cursor:pointer;font-size:11.5px;flex-wrap:wrap}
-  .alertrow:hover{background:#141414}
-  .alertrow .new{background:var(--red);color:#fff;font-weight:700;font-size:10px;padding:1px 6px;letter-spacing:1px}
-  .alertrow .when{color:var(--faint);white-space:nowrap}
-  .wrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line2);font-size:12px}
-  .wrow .rm{background:transparent;border:1px solid var(--red);color:var(--red);font-family:inherit;font-weight:700;padding:2px 10px;cursor:pointer;font-size:11px}
-  .wrow .rm:hover{background:rgba(255,59,92,.12)}
-  /* ── ask this filing ─────────────────────────── */
-  .askbox{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
-  .askbox h3{font-size:10.5px;letter-spacing:1.4px;color:var(--amber);margin-bottom:8px}
-  .askbox .row{display:flex;gap:8px}
-  .askbox input{flex:1;background:var(--panel3);border:1px solid #444;color:#fff;font-family:inherit;font-size:12px;padding:6px 8px;outline:none}
-  .askbox input:focus{border-color:var(--amber)}
-  .askbox button{background:var(--amber);border:1px solid var(--amber);color:#000;font-family:inherit;font-weight:700;padding:6px 14px;cursor:pointer;font-size:12px}
-  .askbox button:disabled{opacity:.5;cursor:wait}
-  .askbox .ans{margin-top:10px;color:var(--text);font-size:12px;line-height:1.7;white-space:pre-wrap}
-  .askbox .ans .prov{color:var(--faint);font-size:10.5px;display:block;margin-top:6px}
-  .askbox .off{color:var(--faint);font-size:11.5px;line-height:1.6}
+  /* ---------- HERO ---------- */
+  .hero{padding:76px 0 30px;border-bottom:1px solid var(--line-dim)}
+  .hero .status{font-size:12px;color:var(--mut);letter-spacing:.14em;margin-bottom:26px}
+  .hero .status .dot{display:inline-block;width:8px;height:8px;background:var(--green);border-radius:50%;margin-right:8px;animation:blink 1.6s steps(1) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  h1{font-size:clamp(38px,6.2vw,68px);line-height:1.08;font-weight:700;letter-spacing:.01em;text-transform:uppercase}
+  h1 .amber{color:var(--amber)}
+  h1 .green{color:var(--green)}
+  .hero p.lede{margin-top:26px;max-width:760px;color:#c9c9c9;font-size:16px;line-height:1.7}
+  .hero p.lede b{color:#fff}
+  .cmdline{margin-top:38px;display:flex;align-items:stretch;border:1px solid var(--amber);background:#000;max-width:760px}
+  .cmdline .prompt{display:flex;align-items:center;padding:0 14px;color:var(--amber);font-weight:700;font-size:17px;border-right:1px solid var(--line)}
+  .cmdline input{flex:1;background:#000;border:none;outline:none;color:var(--txt);font-family:var(--mono);font-size:15px;padding:15px 14px;min-width:0}
+  .cmdline input::placeholder{color:var(--dim);letter-spacing:.03em}
+  .cmdline button{background:var(--amber);border:none;color:#000;font-family:var(--mono);font-weight:700;font-size:14px;letter-spacing:.12em;padding:0 26px;cursor:pointer}
+  .cmdline button:hover{background:#ffc933}
+  .hero .hint{margin-top:12px;font-size:12px;color:var(--dim);letter-spacing:.06em}
+  .hero .cta{margin-top:34px;display:flex;gap:14px;flex-wrap:wrap}
 
-  .clock{margin-left:auto;color:var(--green);font-weight:600;white-space:nowrap;font-size:11.5px}
-  .clock b{color:var(--amber)}
-  .clock .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulse 2s infinite;vertical-align:0}
-  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  /* ---------- STRIP ---------- */
+  .strip{margin-top:54px;border:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel)}
+  .strip div{padding:16px 18px;border-right:1px solid var(--line)}
+  .strip div:last-child{border-right:none}
+  .strip .k{font-size:10px;letter-spacing:.22em;color:var(--dim)}
+  .strip .v{font-size:19px;font-weight:700;margin-top:5px}
+  .strip .v.g{color:var(--green)} .strip .v.a{color:var(--amber)}
 
-  /* ── command line (Bloomberg Terminal) ──────────────────── */
-  .cmdline{background:#000;border-bottom:1px solid #333;padding:6px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .cmdline .prompt{color:var(--amber);font-weight:700;font-size:13px}
-  .cmdline input{flex:1;min-width:200px;background:var(--panel3);border:1px solid #444;color:#fff;font-family:inherit;font-size:12px;padding:5px 8px;outline:none;text-transform:uppercase}
-  .cmdline input:focus{border-color:var(--amber)}
-  .cmdline button{background:var(--amber);border:1px solid var(--amber);color:#000;font-family:inherit;font-weight:700;padding:5px 14px;cursor:pointer;font-size:12px;letter-spacing:.5px}
-  .cmdline button.ghost{background:transparent;color:var(--amber)}
-  .cmdline button.ghost:hover{background:rgba(255,176,0,.12)}
-  .cmdline button.ghost.active{background:var(--amber);color:#000}
-  .cmdline .hint{color:#777;font-size:11px;white-space:nowrap}
-  #matches{display:none;width:100%;padding:6px 10px;background:var(--panel2);border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap}
-  #matches .chip{border:1px solid #444;padding:3px 8px;cursor:pointer;font-size:11.5px;color:var(--text)}
-  #matches .chip:hover{border-color:var(--amber);color:var(--amber)}
+  /* ---------- PANEL GRID ---------- */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);margin-top:30px;background:var(--panel)}
+  .cell{padding:22px 22px 26px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .cell:nth-child(3n){border-right:none}
+  .cell:nth-child(n+4){border-bottom:none}
+  .cell .fn{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+  .cell .fn .key{background:var(--amber);color:#000;font-weight:700;font-size:12px;padding:2px 8px;letter-spacing:.08em}
+  .cell .fn .name{font-weight:700;font-size:16px;letter-spacing:.06em}
+  .cell p{color:var(--mut);font-size:13.5px;line-height:1.65}
+  .cell p .g{color:var(--green)} .cell p .r{color:var(--red)} .cell p .a{color:var(--amber)}
 
-  /* ── layout: sidebar (Trading Desk) + main ──────────────── */
-  .layout{display:grid;grid-template-columns:238px 1fr;align-items:start}
-  aside{background:var(--panel);border-right:1px solid var(--line);padding:12px 0 16px;position:sticky;top:0;max-height:100vh;overflow-y:auto}
-  .panel{margin-bottom:18px}
-  .panel h3{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--amber);padding:0 12px 6px;border-bottom:1px solid var(--line2);margin-bottom:4px}
-  .panel h3 .buy,.panel h3 .sell{font-size:10.5px}
-  .srow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 12px;cursor:pointer;border-bottom:1px solid #141414}
-  .srow:hover{background:#141414}
-  .srow .n{color:#fff;font-weight:600;font-size:11.5px;line-height:1.3}
-  .srow .t{color:var(--amber);font-size:10.5px}
-  .srow .amt{font-weight:700;font-size:11.5px;white-space:nowrap}
-  .sempty{padding:6px 12px;color:var(--faint);font-size:11px}
-  .netflow{padding:4px 12px 0}
-  .netflow .big{font-size:19px;font-weight:700}
-  .netflow .sub{color:var(--dim);font-size:11px;margin-top:3px;line-height:1.5}
-  main{min-width:0}
+  .grid.two{grid-template-columns:repeat(2,1fr)}
+  .grid.two .cell:nth-child(3n){border-right:1px solid var(--line)}
+  .grid.two .cell:nth-child(2n){border-right:none}
+  .grid.two .cell:nth-child(n+3){border-bottom:1px solid var(--line)}
+  .grid.two .cell:nth-last-child(-n+2){border-bottom:none}
+  .grid.two .cell .fn .key{background:transparent;border:1px solid var(--amber);color:var(--amber)}
 
-  /* ── summary strip (Bloomberg Terminal cells) ───────────── */
-  .strip{display:flex;flex-wrap:wrap;border-bottom:1px solid #333;background:var(--panel)}
-  .strip .cell{padding:6px 12px;border-right:1px solid var(--line)}
-  .strip .k{color:#888;font-size:10px;letter-spacing:1px;text-transform:uppercase}
-  .strip .v{font-size:14px;font-weight:700;color:#fff;margin-top:1px}
-  .strip .v.buy{color:var(--green)} .strip .v.sell{color:var(--red)} .strip .v.amber{color:var(--amber)} .strip .v.cyan{color:var(--cyan)}
-  #viewtitle{padding:6px 12px;color:var(--dim);font-size:11.5px;border-bottom:1px solid var(--line2);background:#000}
-  #viewtitle b{color:var(--amber)}
+  /* ---------- INTEGRITY ---------- */
+  .integrity{margin-top:64px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:20px 0;text-align:center;font-size:12.5px;letter-spacing:.18em;color:var(--mut)}
+  .integrity b{color:var(--amber);font-weight:600}
+  .integrity .note{display:block;margin-top:10px;letter-spacing:.02em;font-size:13px;color:var(--dim);text-transform:none}
 
-  /* ── table (dense terminal rows, vivid type coding) ─────── */
-  .wrap{overflow-x:auto}
-  table{border-collapse:collapse;width:100%;min-width:960px}
-  th{background:#161616;color:var(--amber);text-align:left;padding:5px 8px;font-size:11px;letter-spacing:.5px;border-bottom:1px solid var(--amber);white-space:nowrap;position:sticky;top:0;text-transform:uppercase}
-  td{padding:4px 7px;border-bottom:1px solid var(--line2);white-space:nowrap;vertical-align:top;font-size:12px}
-  tbody tr{cursor:pointer}
-  tbody tr:hover td{background:#141414}
-  .num{text-align:right;font-variant-numeric:tabular-nums}
-  th.num{text-align:right}
-  .ticker{color:var(--amber);font-weight:700}
-  td.issuer{max-width:225px;overflow:hidden;text-overflow:ellipsis}
-  td.who{max-width:185px;overflow:hidden;text-overflow:ellipsis}
-  .insider{color:#fff;font-weight:600}
-  .role{color:var(--dim);font-size:11px}
-  .code{display:inline-block;min-width:20px;text-align:center;padding:1px 5px;font-weight:700;font-size:11px;border:1px solid}
-  .code.buy{background:rgba(34,255,136,.13);color:var(--green);border-color:rgba(34,255,136,.45)}
-  .code.sell{background:rgba(255,59,92,.13);color:var(--red);border-color:rgba(255,59,92,.45)}
-  .code.grant{background:rgba(77,216,255,.12);color:var(--cyan);border-color:rgba(77,216,255,.4)}
-  .code.gift{background:rgba(199,146,234,.12);color:var(--purple);border-color:rgba(199,146,234,.4)}
-  .code.other{background:rgba(255,176,0,.1);color:var(--amber);border-color:rgba(255,176,0,.35)}
-  .codelabel{color:var(--dim);font-size:11px;margin-left:5px}
-  .valbuy{color:var(--green);font-weight:700}
-  .valsell{color:var(--red);font-weight:700}
-  .deriv{color:var(--amber);font-size:10px;border:1px solid rgba(255,176,0,.35);padding:0 4px;margin-left:5px}
-  #status{padding:26px 16px;color:var(--dim);text-align:center;display:none;font-size:12px}
-  #status .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--amber);border-radius:50%;animation:rot .8s linear infinite;margin-right:8px;vertical-align:-2px}
-  @keyframes rot{to{transform:rotate(360deg)}}
+  /* ---------- ACCESS ---------- */
+  .access{margin:64px 0 0;border:1px solid var(--amber);background:var(--panel);padding:44px 40px;text-align:center}
+  .access .lock{font-size:12px;letter-spacing:.3em;color:var(--amber);margin-bottom:16px}
+  .access h2{font-size:26px}
+  .access p{color:var(--mut);max-width:560px;margin:12px auto 28px;font-size:14px}
 
-  footer{padding:8px 12px;color:#666;border-top:1px solid #333;background:var(--panel);font-size:11px;line-height:1.7;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
-  footer b{color:var(--amber)}
-  footer .advice{color:#888;white-space:nowrap;font-weight:700;letter-spacing:.5px}
+  /* ---------- FOOTER ---------- */
+  footer{margin-top:64px;border-top:2px solid var(--amber);padding:26px 28px 34px;display:flex;gap:20px;flex-wrap:wrap;align-items:baseline}
+  footer .fmark{font-weight:700;letter-spacing:.06em}
+  footer .fmark .a{color:var(--amber)}
+  footer .legal{color:var(--dim);font-size:12px;letter-spacing:.05em}
+  footer .right{margin-left:auto;color:var(--mut);font-size:12px;letter-spacing:.08em}
 
-  /* ── filing detail modal ────────────────────────────────── */
-  #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;padding:24px 12px;overflow-y:auto}
-  #modal .box{background:#0a0a0a;border:1px solid #444;border-top:2px solid var(--amber);max-width:920px;margin:0 auto;padding:14px 16px}
-  #modal h2{margin:0 0 4px;font-size:14px;color:#fff}
-  #modal .sub{color:var(--dim);font-size:11.5px;margin-bottom:12px;line-height:1.6}
-  #modal table{min-width:0}
-  #modal td{white-space:normal}
-  #modal .fn{color:var(--dim);font-size:11px;line-height:1.6;margin-top:10px}
-  #closeModal{float:right;background:var(--amber);border:none;color:#000;font-family:inherit;font-weight:700;padding:4px 12px;cursor:pointer;font-size:11.5px}
-
-  @media (max-width:820px){
-    /* Mobile order: tape → topbar → search → summary strip → TRADES TABLE →
-       sidebar panels → footer. The layout becomes a flex column and main is
-       display:contents so its children (strip, table wrap, footer) can be
-       ordered directly against the aside. Desktop grid is untouched. */
-    .layout{display:flex;flex-direction:column}
-    main{display:contents}
-    .strip{order:1}
-    #viewtitle{order:2}
-    #status{order:3}
-    .wrap{order:4;min-width:0;width:100%;-webkit-overflow-scrolling:touch}
-    aside{order:5;position:static;max-height:none;width:100%;overflow-y:visible;border-right:none;border-top:1px solid var(--line)}
-    footer{order:6}
-    .clock{display:none}
-    /* Ticker tape: a touch taller and larger on phones so it reads clearly. */
-    .tape{padding:7px 0}
-    .tape span{font-size:12px}
-    /* Command line: let the input take the full row so GO stays reachable. */
-    .cmdline input{min-width:0}
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width:900px){
+    .grid{grid-template-columns:1fr 1fr}
+    .cell:nth-child(3n){border-right:1px solid var(--line)}
+    .cell:nth-child(2n){border-right:none}
+    .cell:nth-child(n+4){border-bottom:1px solid var(--line)}
+    .cell:nth-last-child(-n+2){border-bottom:none}
+    .strip{grid-template-columns:1fr 1fr}
+    .strip div:nth-child(2){border-right:none}
+    .strip div:nth-child(1),.strip div:nth-child(2){border-bottom:1px solid var(--line)}
+  }
+  @media (max-width:600px){
+    .topbar{padding:14px 16px;gap:10px}
+    .topbar nav{display:none}
+    .wrap{padding:0 16px}
+    .hero{padding:48px 0 20px}
+    .grid,.grid.two{grid-template-columns:1fr}
+    .cell{border-right:none!important;border-bottom:1px solid var(--line)!important}
+    .cell:last-child{border-bottom:none!important}
+    .cmdline button{padding:0 16px}
+    .access{padding:32px 20px}
+    section{padding:46px 0 4px}
+    footer{padding:22px 16px 30px}
+    footer .right{margin-left:0}
   }
 </style>
 </head>
 <body>
 
-<div class="tape"><div class="track" id="tapeTrack"><span>EDGAR FEED — LOADING LATEST FORM 4 TRANSACTIONS…</span></div></div>
+<!-- TAPE -->
+<div class="tape" aria-hidden="true">
+  <div class="track">
+    <span><b>BHVN</b> BIOHAVEN LTD &nbsp;<span class="buy">▲ BUY (P)</span> YETIMOGLU JOHN · 750,000 @ $14.6235 · <b>$10.97M</b></span>
+    <span><b>MSFT</b> MICROSOFT CORP &nbsp;<span class="grant">◆ GRANT (A)</span> WALMSLEY EMMA N, DIRECTOR · 136.293 @ $0</span>
+    <span><b>LUMN</b> LUMEN TECHNOLOGIES &nbsp;<span class="buy">▲ BUY (P)</span> JOHNSON KATHLEEN E, CEO · 52,800 @ $3.8108 · <b>$201,210</b></span>
+    <span><b>BY</b> BYLINE BANCORP &nbsp;<span class="buy">▲ BUY (P)</span> STEWART PAMELA C · 1,835 @ $35.515 · <b>$65,170</b></span>
+    <span><b>AUGO</b> AURA MINERALS &nbsp;<span class="sell">▼ SALE (S)</span> SOUSA MAUAD BRUNO, DIRECTOR · DERIVATIVE</span>
+    <span class="src">SOURCE: SEC EDGAR FORM 4 FILINGS — SHOWN AS REPORTED</span>
+    <span><b>BHVN</b> BIOHAVEN LTD &nbsp;<span class="buy">▲ BUY (P)</span> YETIMOGLU JOHN · 750,000 @ $14.6235 · <b>$10.97M</b></span>
+    <span><b>MSFT</b> MICROSOFT CORP &nbsp;<span class="grant">◆ GRANT (A)</span> WALMSLEY EMMA N, DIRECTOR · 136.293 @ $0</span>
+    <span><b>LUMN</b> LUMEN TECHNOLOGIES &nbsp;<span class="buy">▲ BUY (P)</span> JOHNSON KATHLEEN E, CEO · 52,800 @ $3.8108 · <b>$201,210</b></span>
+    <span><b>BY</b> BYLINE BANCORP &nbsp;<span class="buy">▲ BUY (P)</span> STEWART PAMELA C · 1,835 @ $35.515 · <b>$65,170</b></span>
+    <span><b>AUGO</b> AURA MINERALS &nbsp;<span class="sell">▼ SALE (S)</span> SOUSA MAUAD BRUNO, DIRECTOR · DERIVATIVE</span>
+    <span class="src">SOURCE: SEC EDGAR FORM 4 FILINGS — SHOWN AS REPORTED</span>
+  </div>
+</div>
 
-<div class="topbar">
-  <div class="logo">STERLING<span>TRADE</span> <span class="thin">BOT</span></div>
-  <nav class="viewnav" id="viewnav">
-    <a data-view="home" class="on">TERMINAL</a><a data-view="screen">SCREEN</a><a data-view="watchlist">WATCHLIST</a><a data-view="alerts" id="navAlerts">ALERTS<span class="cnt" id="alertCnt" style="display:none">0</span></a><a data-view="logout" id="navLogout" style="display:none">LOGOUT</a>
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="wordmark"><span class="a">STERLING</span><span class="w">TRADE</span> <span class="thin">BOT</span></div>
+  <span class="tag">PRIVATE TERMINAL</span>
+  <nav>
+    <a href="#crawlers">CRAWLERS</a>
+    <a href="#platform">PLATFORM</a>
+    <a href="#access">ACCESS</a>
   </nav>
-  <div class="clock"><span class="dot"></span>EDGAR <b>LIVE</b> · <span id="clock">—</span></div>
-</div>
+  <a class="btn" href="/login.html">Sign In ▸</a>
+</header>
 
-<div id="view-home">
-<div class="crawltabs" id="crawltabs">
-  <a data-crawler="latest" class="on">F1 LATEST<span class="cnt" id="cnt-latest">—</span></a><a data-crawler="buys">F2 BUYS<span class="cnt" id="cnt-buys">—</span></a><a data-crawler="sells">F3 SELLS<span class="cnt" id="cnt-sells">—</span></a><a data-crawler="whales">F4 WHALES ≥$1M<span class="cnt" id="cnt-whales">—</span></a><a data-crawler="csuite">F5 C-SUITE<span class="cnt" id="cnt-csuite">—</span></a><a data-crawler="active">F6 ACTIVE<span class="cnt" id="cnt-active">—</span></a>
-  <span class="tabmeta" id="tabmeta">SIX LIVE CRAWLERS · AUTO-REFRESH 60S</span>
-</div>
+<div class="wrap">
 
-<div class="cmdline">
-  <span class="prompt">&gt;</span>
-  <input type="text" id="q" placeholder="ENTER TICKER OR COMPANY — e.g. MSFT, AAPL, LUMEN…" autocomplete="off">
-  <button id="searchBtn">GO</button>
-  <span class="hint">SEARCH OVERRIDES THE CRAWLER VIEW · KEYS 1–6 SWITCH CRAWLERS</span>
-</div>
-<div id="matches"></div>
-
-<div class="layout">
-  <aside>
-    <div class="panel">
-      <h3><span class="buy">▲</span> Top buyers</h3>
-      <div id="sideBuyers"><div class="sempty">LOADING…</div></div>
+  <!-- HERO -->
+  <div class="hero">
+    <div class="status"><span class="dot"></span>EDGAR FEED · LIVE · SEC FORM 4</div>
+    <h1>Insiders file.<br><span class="amber">We read.</span></h1>
+    <p class="lede">Sterling Trade Bot crawls <b>SEC Form 4 filings</b> the moment they are published and turns them into a live insider-trading terminal — every purchase, sale, grant and gift by the directors, officers and major owners of public companies. It is the <b>same public filings data</b> the expensive terminals repackage, read directly from the source.</p>
+    <div class="cmdline">
+      <span class="prompt">&gt;</span>
+      <input type="text" placeholder="ENTER TICKER OR COMPANY — e.g. MSFT, AAPL, LUMEN…" aria-label="Ticker or company search">
+      <button type="button">GO</button>
     </div>
-    <div class="panel">
-      <h3><span class="sell">▼</span> Top sellers</h3>
-      <div id="sideSellers"><div class="sempty">LOADING…</div></div>
+    <div class="hint">TRY: MSFT · BHVN · LUMN — SEARCH RESOLVES AGAINST THE SEC COMPANY INDEX</div>
+    <div class="cta">
+      <a class="btn" href="#access">Enter Terminal ▸</a>
+      <a class="btn ghost" href="#crawlers">See The Crawlers</a>
     </div>
-    <div class="panel">
-      <h3>Net flow (view)</h3>
-      <div class="netflow">
-        <div class="big" id="sideNet">—</div>
-        <div class="sub" id="sideNetSub">OPEN-MARKET P vs S IN VIEW</div>
-      </div>
-    </div>
-    <div class="panel">
-      <h3>Most active</h3>
-      <div id="sideActive"><div class="sempty">LOADING…</div></div>
-    </div>
-  </aside>
-
-  <main>
     <div class="strip">
-      <div class="cell"><div class="k">Transactions in view</div><div class="v amber" id="sRows">—</div></div>
-      <div class="cell"><div class="k">Buys (P) value</div><div class="v buy" id="sBuy">—</div></div>
-      <div class="cell"><div class="k">Sells (S) value</div><div class="v sell" id="sSell">—</div></div>
-      <div class="cell"><div class="k">Net flow</div><div class="v" id="sNet">—</div></div>
-      <div class="cell"><div class="k">Buy / sell count</div><div class="v" id="sCount">—</div></div>
-      <div class="cell"><div class="k">Largest trade</div><div class="v cyan" id="sLargest">—</div></div>
+      <div><div class="k">DATA SOURCE</div><div class="v a">SEC EDGAR</div></div>
+      <div><div class="k">FILING TYPE</div><div class="v">FORM 4</div></div>
+      <div><div class="k">LIVE CRAWLERS</div><div class="v g">6</div></div>
+      <div><div class="k">ACCESS</div><div class="v">SINGLE-USER</div></div>
     </div>
-    <div id="viewtitle">Loading the latest insider filings from EDGAR…</div>
-
-    <div id="status"></div>
-    <div class="wrap">
-    <table id="grid">
-      <thead id="gridhead"><tr>
-        <th>Filed</th><th>Txn date</th><th>Insider</th><th>Issuer</th><th>Type</th>
-        <th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th><th class="num">Owned after</th>
-      </tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-    </div>
-
-    <footer>
-      <div>Data: <b>SEC EDGAR</b> public filings (Form 4 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only.</div>
-      <div class="advice">NOT FINANCIAL ADVICE</div>
-    </footer>
-  </main>
-</div>
-</div><!-- /view-home -->
-
-<div id="view-company" class="view">
-  <div class="viewhead">
-    <h2 id="coTitle">—</h2>
-    <div class="sub" id="coSub">Loading stored history…</div>
-    <button class="wbtn" id="coWatch" style="display:none">+ WATCH THIS ISSUER</button>
   </div>
-  <div class="strip">
-    <div class="cell"><div class="k">Stored transactions</div><div class="v amber" id="coTxns">—</div></div>
-    <div class="cell"><div class="k">Insiders</div><div class="v" id="coInsiders2">—</div></div>
-    <div class="cell"><div class="k">Buys (P) value</div><div class="v buy" id="coBuy">—</div></div>
-    <div class="cell"><div class="k">Sells (S) value</div><div class="v sell" id="coSell">—</div></div>
-    <div class="cell"><div class="k">Total reported value</div><div class="v cyan" id="coTotal">—</div></div>
-    <div class="cell"><div class="k">History in store</div><div class="v" id="coPeriod">—</div></div>
-  </div>
-  <h3 class="vsec">Activity timeline — transactions by month</h3>
-  <div id="coMonths"><div class="vempty">—</div></div>
-  <h3 class="vsec">Top insiders at this issuer</h3>
-  <div id="coTop"><div class="vempty">—</div></div>
-  <h3 class="vsec">Recent transactions (stored)</h3>
-  <div class="wrap"><table><thead id="coHead"></thead><tbody id="coRows"></tbody></table></div>
-</div>
 
-<div id="view-insider" class="view">
-  <div class="viewhead">
-    <h2 id="inTitle">—</h2>
-    <div class="sub" id="inSub">Loading stored history…</div>
-    <button class="wbtn" id="inWatch" style="display:none">+ WATCH THIS INSIDER</button>
-  </div>
-  <div class="strip">
-    <div class="cell"><div class="k">Stored transactions</div><div class="v amber" id="inTxns">—</div></div>
-    <div class="cell"><div class="k">Companies</div><div class="v" id="inCos">—</div></div>
-    <div class="cell"><div class="k">Buys (P) value</div><div class="v buy" id="inBuy">—</div></div>
-    <div class="cell"><div class="k">Sells (S) value</div><div class="v sell" id="inSell">—</div></div>
-    <div class="cell"><div class="k">Total reported value</div><div class="v cyan" id="inTotal">—</div></div>
-    <div class="cell"><div class="k">History in store</div><div class="v" id="inPeriod">—</div></div>
-  </div>
-  <h3 class="vsec">Companies traded</h3>
-  <div class="wrap"><table><thead><tr><th>Ticker</th><th>Issuer</th><th class="num">Transactions</th><th class="num">Buys (P) value</th><th class="num">Sells (S) value</th><th>Last filed</th></tr></thead><tbody id="inCoRows"></tbody></table></div>
-  <h3 class="vsec">Full history (stored)</h3>
-  <div class="wrap"><table><thead id="inHead"></thead><tbody id="inRows"></tbody></table></div>
-  <div style="padding:10px 12px"><button class="wbtn" id="inMore" style="display:none">LOAD MORE HISTORY</button></div>
-</div>
-
-<div id="view-screen" class="view">
-  <div class="viewhead">
-    <h2>SCREEN — SEARCH THE STORED HISTORY</h2>
-    <div class="sub">Filters run over every Form 4 transaction in the database — not just the live pull. Sector is shown where EDGAR submissions data has been loaded for an issuer.</div>
-  </div>
-  <form class="sform" id="screenForm">
-    <div class="fld"><label>Transaction types</label>
-      <div class="checks" id="scCodes">
-        <label><input type="checkbox" value="P" checked> P Buy</label>
-        <label><input type="checkbox" value="S" checked> S Sell</label>
-        <label><input type="checkbox" value="A"> A Grant</label>
-        <label><input type="checkbox" value="G"> G Gift</label>
-        <label><input type="checkbox" value="M"> M Option ex.</label>
-        <label><input type="checkbox" value="F"> F Tax</label>
+  <!-- SIX CRAWLERS -->
+  <section id="crawlers">
+    <div class="kicker">THE CRAWLERS</div>
+    <h2>SIX LIVE CRAWLERS. ONE FILINGS STREAM.</h2>
+    <p class="sub">Six trackers run side by side on the EDGAR Form 4 stream, each slicing the same filings a different way. Switch with the F-keys; the visible crawler refreshes itself every 60 seconds.</p>
+    <div class="grid">
+      <div class="cell">
+        <div class="fn"><span class="key">F1</span><span class="name">LATEST</span></div>
+        <p>Every new Form 4 across the whole market, newest first — the raw filings stream as it lands on EDGAR.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">F2</span><span class="name">BUYS</span></div>
+        <p>Open-market <span class="g">purchases only</span> — insiders putting their own money in, code P, nothing else.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">F3</span><span class="name">SELLS</span></div>
+        <p>Open-market <span class="r">sales only</span> — insiders taking money out, code S, separated from grants and gifts.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">F4</span><span class="name">WHALES</span></div>
+        <p>Single trades worth <span class="a">$1,000,000 or more</span> — the filings too big to hide in the noise.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">F5</span><span class="name">C-SUITE</span></div>
+        <p>Trades by chief executives, finance chiefs, operating chiefs and presidents only — the people who know first.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">F6</span><span class="name">MOST ACTIVE</span></div>
+        <p>Companies ranked by insider activity right now — filing count and total value, click through to the issuer.</p>
       </div>
     </div>
-    <div class="fld"><label>Min value (USD)</label><input type="number" id="scMin" min="0" placeholder="e.g. 1000000"></div>
-    <div class="fld"><label>From (txn date)</label><input type="date" id="scFrom"></div>
-    <div class="fld"><label>To (txn date)</label><input type="date" id="scTo"></div>
-    <div class="fld"><label>Ticker / company / insider</label><input type="text" id="scQ" placeholder="MSFT, NVIDIA, COOK…"></div>
-    <div class="fld"><label>Sector contains</label><input type="text" id="scSector" placeholder="e.g. TECHNOLOGY, BANK"></div>
-    <div class="fld"><label>People</label>
-      <div class="checks">
-        <label><input type="checkbox" id="scCsuite"> C-suite only</label>
-        <label><input type="checkbox" id="scOfficers"> Officers only</label>
+  </section>
+
+  <!-- PLATFORM -->
+  <section id="platform">
+    <div class="kicker">THE PLATFORM</div>
+    <h2>MORE THAN A FEED. A TERMINAL.</h2>
+    <p class="sub">The crawlers are the front door. Behind them sits a stored history of filings, so every company and every insider has a record — not just a moment in the stream.</p>
+    <div class="grid two">
+      <div class="cell">
+        <div class="fn"><span class="key">01</span><span class="name">COMPANY PAGES</span></div>
+        <p>Every issuer gets a page: insider activity over time, biggest buyers and sellers, and its full recent filing record.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">02</span><span class="name">INSIDER PROFILES</span></div>
+        <p>Click any insider and see their complete trading history across every company they are connected to.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">03</span><span class="name">SCREENING</span></div>
+        <p>Filter the stored history your way — transaction type, minimum value, C-suite only, date range, sector.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">04</span><span class="name">WATCHLIST + ALERTS</span></div>
+        <p>Watch the companies and insiders you care about; new filings matching your list wait for you when you sign in.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">05</span><span class="name">ASK THIS FILING — AI</span></div>
+        <p>Ask questions of any filing and get answers drawn from the filing itself — its figures, its footnotes, nothing invented.</p>
+      </div>
+      <div class="cell">
+        <div class="fn"><span class="key">06</span><span class="name">FULL FILING VIEW</span></div>
+        <p>Every row opens the complete Form 4 — transactions, holdings after, derivative tables and footnotes, as filed.</p>
       </div>
     </div>
-    <button type="submit">RUN SCREEN ▸</button>
-  </form>
-  <div class="strip">
-    <div class="cell"><div class="k">Results</div><div class="v amber" id="scRows">—</div></div>
-    <div class="cell"><div class="k">Buys (P) value</div><div class="v buy" id="scBuy">—</div></div>
-    <div class="cell"><div class="k">Sells (S) value</div><div class="v sell" id="scSell">—</div></div>
-    <div class="cell"><div class="k">Net flow</div><div class="v" id="scNet">—</div></div>
+  </section>
+
+  <!-- INTEGRITY -->
+  <div class="integrity">
+    SOURCE: <b>SEC EDGAR PUBLIC FILINGS</b> · NO SIGN-UP · <b>SINGLE-USER PRIVATE TOOL</b>
+    <span class="note">Filings are public disclosures made by company insiders. They are shown exactly as reported to the SEC — Sterling Trade Bot adds no figures of its own.</span>
   </div>
-  <div id="scStatus" class="vempty">Set filters and run the screen.</div>
-  <div class="wrap"><table><thead id="scHead"></thead><tbody id="scBody"></tbody></table></div>
+
+  <!-- ACCESS -->
+  <div class="access" id="access">
+    <div class="lock">■ RESTRICTED ACCESS ■</div>
+    <h2>THIS TERMINAL HAS ONE KEY.</h2>
+    <p>Sterling Trade Bot is a private, single-user tool. There is no registration and no public access — if you are not the owner, there is nothing here for you.</p>
+    <a class="btn" href="/login.html">Sign In ▸</a>
+  </div>
+
 </div>
 
-<div id="view-watchlist" class="view">
-  <div class="viewhead">
-    <h2>WATCHLIST</h2>
-    <div class="sub">Your watched issuers and insiders. When ingestion stores a new filing that matches, it lands in <b>ALERTS</b>. (Email alerts are the next step — alerts are in-app only for now.)</div>
-  </div>
-  <form class="sform" id="watchIssuerForm">
-    <div class="fld"><label>Watch an issuer (ticker)</label><input type="text" id="wTicker" placeholder="MSFT" style="text-transform:uppercase"></div>
-    <button type="submit">+ ADD ISSUER</button>
-  </form>
-  <form class="sform" id="watchInsiderForm">
-    <div class="fld"><label>Watch an insider (name search)</label><input type="text" id="wInsiderQ" placeholder="e.g. SATYA NADELLA"></div>
-    <button type="submit">SEARCH INSIDERS</button>
-    <div id="wInsiderMatches" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-  </form>
-  <h3 class="vsec">Watching</h3>
-  <div id="watchList"><div class="vempty">Loading…</div></div>
-</div>
+<!-- FOOTER -->
+<footer>
+  <div class="fmark"><span class="a">STERLING</span>TRADE BOT</div>
+  <div class="legal">DATA: SEC EDGAR PUBLIC FILINGS · NOT FINANCIAL ADVICE</div>
+  <div class="right">A STERLING TECHNOLOGIES TOOL</div>
+</footer>
 
-<div id="view-alerts" class="view">
-  <div class="viewhead">
-    <h2>ALERTS</h2>
-    <div class="sub" id="alSub">New filings matching your watchlist, generated by the ingestion engine. Unseen alerts are marked NEW; opening this page marks them seen.</div>
-  </div>
-  <div id="alertList"><div class="vempty">Loading…</div></div>
-</div>
-
-<div id="modal"><div class="box">
-  <button id="closeModal">CLOSE ✕</button>
-  <h2 id="mTitle">Filing</h2>
-  <div class="sub" id="mSub"></div>
-  <div id="mBody"></div>
-  <div class="askbox" id="askBox">
-    <h3>ASK THIS FILING — AI Q&amp;A</h3>
-    <div id="askOff" class="off" style="display:none">AI is not configured on this service — set OPENROUTER_API_KEY or GEMINI_API_KEY on the API service to enable questions about filings. No answer can be given until then.</div>
-    <div id="askOn">
-      <div class="row">
-        <input type="text" id="askQ" placeholder="Ask about this filing — e.g. How many shares did the insider sell, and at what price?">
-        <button id="askBtn">ASK ▸</button>
-      </div>
-      <div class="ans" id="askAns"></div>
-    </div>
-  </div>
-</div></div>
 
 <script>
-const $ = id => document.getElementById(id);
-const fmtNum = n => n === null || n === undefined ? "—" : Number(n).toLocaleString("en-US",{maximumFractionDigits:3});
-const fmtMoney = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{maximumFractionDigits:0});
-const fmtPrice = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:4});
-const fmtCompact = n => {
-  if (n === null || n === undefined) return "—";
-  const a = Math.abs(n);
-  if (a >= 1e9) return "$" + (n/1e9).toFixed(2) + "B";
-  if (a >= 1e6) return "$" + (n/1e6).toFixed(2) + "M";
-  if (a >= 1e3) return "$" + (n/1e3).toFixed(1) + "K";
-  return fmtMoney(n);
-};
-const fmtTime = iso => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  const p = n => String(n).padStart(2, "0");
-  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
-};
-
-/* ── platform layer: session handling + helpers ──────────── */
-const _fetch = window.fetch.bind(window);
-window.fetch = async (...args) => {
-  const r = await _fetch(...args);
-  const url = typeof args[0] === "string" ? args[0] : ((args[0] && args[0].url) || "");
-  if (r.status === 401 && url.includes("/api/") && !url.includes("/api/login")) {
-    location.href = "/login.html";   /* session gone (or gate just switched on) */
-  }
-  return r;
-};
-const slugify = s => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-let ME = { gate_enabled: false, authenticated: true, ai_configured: false };
-async function loadMe(){
-  try {
-    const r = await _fetch("/api/me");
-    if (r.ok) {
-      ME = await r.json();
-      if (ME.gate_enabled && !ME.authenticated) { location.href = "/login.html"; return; }
-      $("navLogout").style.display = ME.gate_enabled ? "" : "none";
-    }
-  } catch (e) { /* the data calls will surface their own errors */ }
-  refreshAlertBadge();
-}
-
-function esc(s){
-  if (s === null || s === undefined) return "";
-  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-
-function codeClass(t){
-  if (t.code === "P") return "buy";
-  if (t.code === "S") return "sell";
-  if (t.code === "A") return "grant";
-  if (t.code === "G") return "gift";
-  return "other";
-}
-
-function setStatus(msg, spin){
-  const s = $("status");
-  if (!msg){ s.style.display = "none"; s.innerHTML = ""; return; }
-  s.style.display = "block";
-  s.innerHTML = (spin ? '<span class="spin"></span>' : "") + msg;
-}
-
-/* ── six crawlers: state ─────────────────────────────────── */
-const CRAWLER_META = {
-  latest: { tab: "F1 LATEST",  desc: "newest Form 4 transactions across all issuers" },
-  buys:   { tab: "F2 BUYS",    desc: "open-market purchases only (code P)" },
-  sells:  { tab: "F3 SELLS",   desc: "open-market sales only (code S)" },
-  whales: { tab: "F4 WHALES",  desc: "single trades worth $1,000,000 or more (non-derivative, as reported)" },
-  csuite: { tab: "F5 C-SUITE", desc: "trades by CEOs, CFOs, COOs, Presidents and Chiefs" },
-  active: { tab: "F6 ACTIVE",  desc: "issuers ranked by Form 4 activity in the current pull — click a row for the company" }
-};
-const CRAWLER_ORDER = ["latest", "buys", "sells", "whales", "csuite", "active"];
-let crawlersData = null;        // last /api/crawlers payload
-let mode = "crawler";           // "crawler" | "company" (search overrides)
-let currentCrawler = "latest";
-const TX_HEAD = $("gridhead").innerHTML;
-
-function renderSummary(sum, rows){
-  $("sRows").textContent = sum.rows;
-  $("sBuy").textContent = fmtMoney(sum.open_market_buy_value);
-  $("sSell").textContent = fmtMoney(sum.open_market_sell_value);
-  const net = $("sNet");
-  net.textContent = (sum.net_open_market_value > 0 ? "+" : "") + fmtMoney(sum.net_open_market_value);
-  net.className = "v " + (sum.net_open_market_value >= 0 ? "buy" : "sell");
-  $("sCount").innerHTML = '<span class="buy">' + sum.open_market_buy_count + '</span> / <span class="sell">' + sum.open_market_sell_count + '</span>';
-  let largest = null;
-  for (const t of rows || []){ if (t.value !== null && t.value !== undefined && (!largest || t.value > largest.value)) largest = t; }
-  $("sLargest").textContent = largest ? (largest.issuer_ticker || "—") + " " + fmtCompact(largest.value) : "—";
-}
-
-function renderTape(rows){
-  const track = $("tapeTrack");
-  if (!rows || !rows.length){
-    track.innerHTML = "<span>NO TRANSACTIONS IN VIEW — TAPE IDLE</span>";
-    track.style.animation = "none";
-    return;
-  }
-  track.style.animation = "";
-  const items = rows.slice(0, 16).map(t => {
-    const cls = t.code === "P" ? "up" : t.code === "S" ? "dn" : "nt";
-    const verb = t.code === "P" ? "▲ BUY" : t.code === "S" ? "▼ SELL" : esc((t.code_label || t.code || "").toUpperCase());
-    return '<span><b>' + esc(t.issuer_ticker || "—") + '</b> <span class="' + cls + '">' + verb + " " +
-      fmtNum(t.shares) + " @ " + fmtPrice(t.price) + "</span></span>";
-  }).join("");
-  track.innerHTML = items + items; /* duplicated for the seamless -50% loop */
-}
-
-function renderSideList(el, rows){
-  el.innerHTML = "";
-  if (!rows.length){
-    el.innerHTML = '<div class="sempty">NONE IN VIEW</div>';
-    return;
-  }
-  for (const t of rows){
-    const d = document.createElement("div");
-    d.className = "srow";
-    d.innerHTML = "<div><div class='n'>" + esc(t.insider_name) + "</div><div class='t'>" + esc(t.issuer_ticker || "") + "</div></div>" +
-      "<div class='amt " + (t.code === "P" ? "buy" : "sell") + "'>" + fmtCompact(t.value) + "</div>";
-    d.title = "Open the stored company page for " + (t.issuer_ticker || "");
-    if (t.issuer_ticker) d.addEventListener("click", () => goCompany(t.issuer_ticker));
-    el.appendChild(d);
-  }
-}
-
-function renderSidebar(rows, sum){
-  const byValue = (a, b) => (b.value || 0) - (a.value || 0);
-  const buyers = (rows || []).filter(t => t.code === "P" && t.value).sort(byValue).slice(0, 5);
-  const sellers = (rows || []).filter(t => t.code === "S" && t.value).sort(byValue).slice(0, 5);
-  renderSideList($("sideBuyers"), buyers);
-  renderSideList($("sideSellers"), sellers);
-  const net = $("sideNet");
-  net.textContent = (sum.net_open_market_value > 0 ? "+" : "") + fmtCompact(sum.net_open_market_value);
-  net.className = "big " + (sum.net_open_market_value >= 0 ? "buy" : "sell");
-  $("sideNetSub").textContent = "BUYS " + fmtCompact(sum.open_market_buy_value) + " · SELLS " + fmtCompact(sum.open_market_sell_value);
-}
-
-function renderActivePanel(companies){
-  const el = $("sideActive");
-  el.innerHTML = "";
-  if (!companies || !companies.length){
-    el.innerHTML = '<div class="sempty">NO DATA</div>';
-    return;
-  }
-  for (const c of companies.slice(0, 5)){
-    const d = document.createElement("div");
-    d.className = "srow";
-    d.innerHTML = "<div><div class='n'><span class='rk'>" + c.rank + "</span>" + esc(c.issuer_ticker || "") +
-      "</div><div class='t'>" + esc(c.issuer_name || "") + "</div></div>" +
-      "<div class='amt'>" + c.txn_count + " TXN</div>";
-    d.title = "Open the stored company page for " + (c.issuer_ticker || "");
-    if (c.issuer_ticker) d.addEventListener("click", () => goCompany(c.issuer_ticker));
-    el.appendChild(d);
-  }
-}
-
-function txRowHTML(t){
-  const deriv = t.table === "derivative" ? '<span class="deriv">DERIV</span>' : "";
-  const valCls = t.code === "P" ? " class='num valbuy'" : t.code === "S" ? " class='num valsell'" : " class='num'";
-  const ikey = t.insider_id || slugify(t.insider_name);
-  return "<td>" + (t.filed_date || "—") + "</td>" +
-    "<td>" + (t.txn_date || "—") + "</td>" +
-    "<td class='who'><span class='insider lk-ins' data-k='" + esc(ikey) + "'>" + esc(t.insider_name) + "</span><br><span class='role'>" + esc(t.insider_role) + "</span></td>" +
-    "<td class='issuer' title='" + esc(t.issuer_name || "") + "'><span class='ticker lk-co' data-t='" + esc(t.issuer_ticker || "") + "'>" + esc(t.issuer_ticker || "") + "</span> " + esc(t.issuer_name || "") + "</td>" +
-    "<td><span class='code " + codeClass(t) + "'>" + esc(t.code || "?") + "</span><span class='codelabel'>" + esc(t.code_label || "") + deriv + "</span></td>" +
-    "<td class='num'>" + fmtNum(t.shares) + "</td>" +
-    "<td class='num'>" + fmtPrice(t.price) + "</td>" +
-    "<td" + valCls + ">" + fmtMoney(t.value) + "</td>" +
-    "<td class='num'>" + fmtNum(t.owned_after) + "</td>";
-}
-
-function renderTxInto(tbody, rows){
-  tbody.innerHTML = "";
-  for (const t of rows){
-    const tr = document.createElement("tr");
-    tr.innerHTML = txRowHTML(t);
-    tr.title = "Click for the full filing";
-    tr.addEventListener("click", () => showFiling(t.accession));
-    tbody.appendChild(tr);
-  }
-}
-
-function renderRows(rows){
-  $("gridhead").innerHTML = TX_HEAD;
-  renderTxInto($("rows"), rows);
-}
-
-function renderActiveTable(companies){
-  $("gridhead").innerHTML = "<tr><th class='rank'>#</th><th>Ticker</th><th>Issuer</th>" +
-    "<th class='num'>Transactions</th><th class='num'>Total value</th><th class='num'>Buys (P)</th>" +
-    "<th class='num'>Sells (S)</th><th>Last filed</th></tr>";
-  const tb = $("rows");
-  tb.innerHTML = "";
-  for (const c of companies){
-    const tr = document.createElement("tr");
-    tr.innerHTML =
-      "<td class='rank'>" + c.rank + "</td>" +
-      "<td><span class='ticker'>" + esc(c.issuer_ticker || "") + "</span></td>" +
-      "<td class='issuer' title='" + esc(c.issuer_name || "") + "'>" + esc(c.issuer_name || "") + "</td>" +
-      "<td class='num'>" + fmtNum(c.txn_count) + "</td>" +
-      "<td class='num'>" + fmtMoney(c.total_value) + "</td>" +
-      "<td class='num buy'>" + fmtNum(c.buy_count) + "</td>" +
-      "<td class='num sell'>" + fmtNum(c.sell_count) + "</td>" +
-      "<td>" + (c.last_filed || "—") + "</td>";
-    tr.title = "Open the stored company page for " + (c.issuer_ticker || "");
-    if (c.issuer_ticker) tr.addEventListener("click", () => goCompany(c.issuer_ticker));
-    tb.appendChild(tr);
-  }
-}
-
-function setActiveTab(){
-  document.querySelectorAll("#crawltabs a[data-crawler]").forEach(a => {
-    a.classList.toggle("on", mode === "crawler" && a.dataset.crawler === currentCrawler);
-  });
-}
-
-function renderCrawler(name){
-  if (!crawlersData) return;
-  currentCrawler = name;
-  mode = "crawler";
-  setActiveTab();
-  const c = crawlersData.crawlers[name];
-  const meta = CRAWLER_META[name];
-  const asOf = fmtTime(crawlersData.dataset_fetched_at || crawlersData.generated_at);
-  if (name === "active"){
-    renderActiveTable(c.companies);
-    const latest = crawlersData.crawlers.latest;
-    renderSummary(latest.summary, latest.transactions);   /* strip = whole dataset */
-    renderSidebar(latest.transactions, latest.summary);
-    $("viewtitle").innerHTML = "<b>" + meta.tab + "</b> — " + meta.desc +
-      " · " + c.count + " issuers ranked · data as of " + asOf;
-    setStatus(c.companies.length ? "" :
-      "No issuer activity in the current pull yet — filings arrive throughout the US trading day.", false);
-    return;
-  }
-  renderRows(c.transactions);
-  renderSummary(c.summary, c.transactions);
-  renderSidebar(c.transactions, c.summary);
-  $("viewtitle").innerHTML = "<b>" + meta.tab + "</b> — " + meta.desc +
-    " · " + c.count + " transactions · data as of " + asOf;
-  setStatus(c.transactions.length ? "" :
-    "No transactions in this crawler right now — filings arrive throughout the US trading day.", false);
-}
-
-function updateCrawlerChrome(){
-  if (!crawlersData) return;
-  for (const name of CRAWLER_ORDER){
-    $("cnt-" + name).textContent = crawlersData.crawlers[name].count;
-  }
-  $("tabmeta").innerHTML = "SIX LIVE CRAWLERS · <b>" + crawlersData.source_rows +
-    " TXNS</b> · DATA " + fmtTime(crawlersData.dataset_fetched_at || crawlersData.generated_at) +
-    " · AUTO-REFRESH 60S";
-  renderActivePanel(crawlersData.crawlers.active.companies);
-  renderTape(crawlersData.crawlers.latest.transactions);
-}
-
-async function fetchCrawlers(silent){
-  if (!silent) setStatus("Fetching live filings from SEC EDGAR — the deep pull can take a few seconds…", true);
-  try {
-    const r = await fetch("/api/crawlers");
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    crawlersData = await r.json();
-    updateCrawlerChrome();
-    if (mode === "crawler") renderCrawler(currentCrawler);
-    else if (!silent) setStatus("", false);
-  } catch (e) {
-    if (!silent){
-      renderTape([]);
-      setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
-    } else {
-      $("tabmeta").innerHTML = "REFRESH FAILED — SHOWING LAST GOOD DATA · RETRY IN 60S";
-    }
-  }
-}
-
-async function loadCompany(ticker){
-  mode = "company";
-  setActiveTab();
-  $("matches").style.display = "none";
-  setStatus("Fetching live filings from SEC EDGAR — first load can take a few seconds…", true);
-  $("rows").innerHTML = "";
-  try {
-    const r = await fetch("/api/company/" + encodeURIComponent(ticker));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const data = await r.json();
-    renderRows(data.transactions);
-    renderSummary(data.summary, data.transactions);
-    renderSidebar(data.transactions, data.summary);
-    $("viewtitle").innerHTML = "<b>" + esc(ticker) + "</b> — recent Form 4 insider transactions for this issuer" +
-      " · updated " + new Date(data.generated_at).toLocaleTimeString();
-    if (!data.transactions.length) setStatus("No Form 4 transactions found for this issuer. Filings arrive throughout the US trading day.", false);
-    else setStatus("", false);
-  } catch (e) {
-    setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
-  }
-}
-
-async function doSearch(){
-  const q = $("q").value.trim();
-  if (!q) return;
-  // Exact ticker? go straight there. Otherwise offer company matches.
-  try {
-    const r = await fetch("/api/companies?q=" + encodeURIComponent(q));
-    const data = await r.json();
-    const list = data.companies || [];
-    if (list.length && list[0].ticker === q.toUpperCase()){
-      loadCompany(list[0].ticker); return;
-    }
-    if (list.length === 1){ loadCompany(list[0].ticker); return; }
-    if (list.length > 1){
-      const m = $("matches");
-      m.innerHTML = "";
-      m.style.display = "flex";
-      for (const c of list){
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.textContent = c.ticker + " — " + c.name;
-        chip.addEventListener("click", () => { m.style.display = "none"; loadCompany(c.ticker); });
-        m.appendChild(chip);
-      }
-      setStatus("Multiple companies match — pick one above.", false);
-      return;
-    }
-    setStatus("No company matching “" + esc(q) + "” in the EDGAR company list.", false);
-  } catch (e) {
-    // Fall back to treating the input as a ticker.
-    loadCompany(q.toUpperCase());
-  }
-}
-
-async function showFiling(accession){
-  const modal = $("modal");
-  modal.style.display = "block";
-  resetAsk(accession);
-  $("mTitle").textContent = "Form 4 · " + accession;
-  $("mSub").textContent = "Loading filing…";
-  $("mBody").innerHTML = "";
-  try {
-    const r = await fetch("/api/filing/" + encodeURIComponent(accession));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const f = await r.json();
-    $("mTitle").textContent = (f.issuer_name || "") + " (" + (f.issuer_ticker || "") + ") — Form " + f.form;
-    $("mSub").innerHTML = "Insider: <b style='color:#fff'>" + esc(f.insider_name) + "</b> · " + esc(f.insider_role) +
-      " · Period of report: " + esc(f.period_of_report || "—") +
-      " · <a href='" + esc(f.xml_url || f.source_url) + "' target='_blank' rel='noopener'>Source filing on EDGAR ↗</a>";
-    let html = "<table><thead><tr><th>Date</th><th>Security</th><th>Type</th><th class='num'>Shares</th><th class='num'>Price</th><th class='num'>Value</th><th class='num'>Owned after</th></tr></thead><tbody>";
-    for (const t of f.transactions){
-      html += "<tr><td>" + (t.txn_date || "—") + "</td><td>" + esc(t.security_title || "") +
-        (t.table === "derivative" ? " <span class='deriv'>DERIV</span>" : "") + "</td>" +
-        "<td><span class='code " + codeClass(t) + "'>" + esc(t.code || "?") + "</span><span class='codelabel'>" + esc(t.code_label || "") + "</span></td>" +
-        "<td class='num'>" + fmtNum(t.shares) + "</td><td class='num'>" + fmtPrice(t.price) + "</td>" +
-        "<td class='num'>" + fmtMoney(t.value) + "</td><td class='num'>" + fmtNum(t.owned_after) + "</td></tr>";
-    }
-    html += "</tbody></table>";
-    const fns = Object.entries(f.footnotes || {});
-    if (fns.length){
-      html += "<div class='fn'><b>Footnotes as reported:</b><br>" + fns.map(([k,v]) => esc(k) + ": " + esc(v)).join("<br>") + "</div>";
-    }
-    $("mBody").innerHTML = html;
-  } catch (e) {
-    $("mSub").textContent = "Could not load this filing (" + e.message + ").";
-  }
-}
-
-function tickClock(){
-  const d = new Date();
-  const p = n => String(n).padStart(2, "0");
-  $("clock").textContent = d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()) +
-    " · " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + " LOCAL";
-}
-setInterval(tickClock, 1000); tickClock();
-
-$("closeModal").addEventListener("click", () => $("modal").style.display = "none");
-$("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").style.display = "none"; });
-$("searchBtn").addEventListener("click", doSearch);
-$("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
-document.querySelectorAll("#crawltabs a[data-crawler]").forEach(a => {
-  a.addEventListener("click", () => { $("matches").style.display = "none"; renderCrawler(a.dataset.crawler); });
-});
-document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-  const idx = ["1","2","3","4","5","6"].indexOf(e.key);
-  if (idx >= 0 && crawlersData){ $("matches").style.display = "none"; renderCrawler(CRAWLER_ORDER[idx]); }
-});
-/* ══ platform views: company / insider / screen / watchlist / alerts ══ */
-let currentView = "home";
-let coTicker = null, inKey = null, inOffset = 0;
-const IN_PAGE = 100;
-
-function showView(name){
-  currentView = name;
-  $("view-home").style.display = name === "home" ? "" : "none";
-  for (const v of ["company", "insider", "screen", "watchlist", "alerts"]) {
-    $("view-" + v).classList.toggle("on", v === name);
-  }
-  document.querySelectorAll("#viewnav a[data-view]").forEach(a => {
-    a.classList.toggle("on", a.dataset.view === name);
-  });
-  window.scrollTo(0, 0);
-}
-function goCompany(ticker){ if (ticker) location.hash = "#/company/" + encodeURIComponent(ticker); }
-function goInsider(key){ if (key) location.hash = "#/insider/" + encodeURIComponent(key); }
-
-function route(){
-  const h = location.hash || "";
-  const m = h.match(/^#\/(company|insider)\/(.+)$/);
-  if (m) {
-    const key = decodeURIComponent(m[2]);
-    if (m[1] === "company") { showView("company"); loadCompanyProfile(key); }
-    else { showView("insider"); loadInsiderProfile(key, 0); }
-    return;
-  }
-  const v = h.replace("#/", "");
-  if (["screen", "watchlist", "alerts"].includes(v)) {
-    showView(v);
-    if (v === "watchlist") loadWatchlist();
-    if (v === "alerts") loadAlerts();
-    return;
-  }
-  showView("home");
-}
-window.addEventListener("hashchange", route);
-
-document.addEventListener("click", e => {
-  const ins = e.target.closest(".lk-ins");
-  if (ins) { e.stopPropagation(); goInsider(ins.dataset.k); return; }
-  const co = e.target.closest(".lk-co");
-  if (co) { e.stopPropagation(); goCompany(co.dataset.t); }
-});
-
-document.querySelectorAll("#viewnav a[data-view]").forEach(a => {
-  a.addEventListener("click", async () => {
-    const v = a.dataset.view;
-    if (v === "logout") {
-      try { await _fetch("/api/logout", { method: "POST" }); } catch (e) {}
-      location.href = "/login.html";
-      return;
-    }
-    if (v === "home") { location.hash = ""; showView("home"); return; }
-    location.hash = "#/" + v;
-  });
-});
-
-async function watchAdd(kind, ref, label, btn){
-  try {
-    const r = await fetch("/api/watchlist", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, ref, label })
-    });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    if (btn) { btn.textContent = "✓ WATCHING"; btn.classList.add("on"); }
-    refreshAlertBadge();
-  } catch (e) { if (btn) btn.textContent = "FAILED — TRY AGAIN"; }
-}
-
-/* ── company page (stored data) ──────────────────────────── */
-async function loadCompanyProfile(ticker){
-  coTicker = (ticker || "").toUpperCase();
-  $("coTitle").textContent = coTicker + " — LOADING…";
-  $("coSub").textContent = "Reading the stored history — a first visit to an issuer pulls its filings from EDGAR, which can take a few seconds…";
-  $("coWatch").style.display = "none";
-  try {
-    const r = await fetch("/api/db/company/" + encodeURIComponent(coTicker));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    const iss = d.issuer || {};
-    $("coTitle").innerHTML = "<span class='ticker'>" + esc(iss.ticker || coTicker) + "</span> " + esc(iss.name || "");
-    const byCode = {}; for (const x of d.totals_by_code) byCode[x.code] = x;
-    $("coSub").innerHTML = "Sector: <b>" + esc(iss.sector || "not loaded") + "</b> · CIK " + esc(iss.cik || "—") +
-      " · all figures from stored Form 4 filings";
-    $("coTxns").textContent = d.meta.txns;
-    $("coInsiders2").textContent = d.meta.insiders;
-    $("coBuy").textContent = fmtMoney(byCode.P ? byCode.P.v : 0);
-    $("coSell").textContent = fmtMoney(byCode.S ? byCode.S.v : 0);
-    $("coTotal").textContent = fmtMoney(d.meta.total_value);
-    $("coPeriod").textContent = (d.meta.first_filed || "—") + " → " + (d.meta.last_filed || "—");
-    const months = d.monthly || [];
-    const maxN = Math.max(1, ...months.map(m => m.n));
-    $("coMonths").innerHTML = months.length ? months.map(m =>
-      "<div class='brow'><span class='m'>" + esc(m.month) + "</span><span class='bar'><i style='width:" + Math.round(100 * m.n / maxN) + "%'></i></span>" +
-      "<span class='bv'>" + m.n + " txn · <span class='buy'>" + fmtCompact(m.buy_value) + " buys</span> · <span class='sell'>" + fmtCompact(m.sell_value) + " sells</span></span></div>").join("")
-      : '<div class="vempty">No dated transactions stored yet.</div>';
-    $("coTop").innerHTML = d.top_insiders.length ? d.top_insiders.map(x =>
-      "<div class='srow'><div><div class='n lk-ins' data-k='" + esc(x.insider_id || slugify(x.insider_name)) + "'>" + esc(x.insider_name) + "</div><div class='t'>" + esc(x.insider_role || "") + "</div></div>" +
-      "<div class='amt'>" + x.n + " TXN</div></div>").join("")
-      : '<div class="vempty">No insiders stored yet.</div>';
-    $("coHead").innerHTML = TX_HEAD;
-    renderTxInto($("coRows"), d.transactions);
-    const wb = $("coWatch");
-    wb.style.display = ""; wb.textContent = "+ WATCH THIS ISSUER"; wb.className = "wbtn";
-    wb.onclick = () => watchAdd("issuer", coTicker, iss.name || coTicker, wb);
-  } catch (e) {
-    $("coTitle").textContent = coTicker;
-    $("coSub").textContent = "Could not load this company from the store (" + e.message + ").";
-  }
-}
-
-/* ── insider profile (stored data) ───────────────────────── */
-async function loadInsiderProfile(key, offset){
-  inKey = key; inOffset = offset || 0;
-  if (!inOffset) {
-    $("inTitle").textContent = "LOADING…";
-    $("inSub").textContent = "Reading the stored history…";
-    $("inWatch").style.display = "none";
-  }
-  try {
-    const r = await fetch("/api/db/insider/" + encodeURIComponent(key) + "?limit=" + IN_PAGE + "&offset=" + inOffset);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    const ins = d.insider;
-    if (!inOffset) {
-      $("inTitle").textContent = ins.name;
-      const roles = (d.roles || []).map(x => x.insider_role).filter(Boolean).join(" · ");
-      $("inSub").innerHTML = esc(roles || "—") + (ins.cik ? " · EDGAR owner CIK " + esc(ins.cik) : "") +
-        " · all figures from stored Form 4 filings";
-      const byCode = {}; for (const x of d.totals_by_code) byCode[x.code] = x;
-      $("inTxns").textContent = d.meta.txns;
-      $("inCos").textContent = d.meta.companies;
-      $("inBuy").textContent = fmtMoney(byCode.P ? byCode.P.v : 0);
-      $("inSell").textContent = fmtMoney(byCode.S ? byCode.S.v : 0);
-      $("inTotal").textContent = fmtMoney(d.meta.total_value);
-      $("inPeriod").textContent = (d.meta.first_filed || "—") + " → " + (d.meta.last_filed || "—");
-      $("inCoRows").innerHTML = (d.companies || []).map(c =>
-        "<tr><td><span class='ticker lk-co' data-t='" + esc(c.issuer_ticker || "") + "'>" + esc(c.issuer_ticker || "") + "</span></td><td class='issuer'>" + esc(c.issuer_name || "") + "</td>" +
-        "<td class='num'>" + fmtNum(c.n) + "</td><td class='num buy'>" + fmtMoney(c.buy_value) + "</td><td class='num sell'>" + fmtMoney(c.sell_value) + "</td><td>" + (c.last_filed || "—") + "</td></tr>").join("");
-      $("inHead").innerHTML = TX_HEAD;
-      renderTxInto($("inRows"), d.transactions);
-      const wb = $("inWatch");
-      wb.style.display = ""; wb.textContent = "+ WATCH THIS INSIDER"; wb.className = "wbtn";
-      wb.onclick = () => watchAdd("insider", String(ins.id), ins.name, wb);
-    } else {
-      for (const t of d.transactions) {
-        const tr = document.createElement("tr");
-        tr.innerHTML = txRowHTML(t);
-        tr.title = "Click for the full filing";
-        tr.addEventListener("click", () => showFiling(t.accession));
-        $("inRows").appendChild(tr);
-      }
-    }
-    inOffset += d.transactions.length;
-    $("inMore").style.display = d.transactions.length >= IN_PAGE ? "" : "none";
-  } catch (e) {
-    if (!inOffset) {
-      $("inTitle").textContent = "INSIDER NOT FOUND";
-      $("inSub").textContent = "No stored history for this insider (" + e.message + "). An insider appears here once one of their filings has been ingested.";
-    }
-  }
-}
-$("inMore").addEventListener("click", () => loadInsiderProfile(inKey, inOffset));
-
-/* ── screen ──────────────────────────────────────────────── */
-$("screenForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const codes = [...document.querySelectorAll("#scCodes input:checked")].map(x => x.value);
-  const p = new URLSearchParams();
-  if (codes.length) p.set("codes", codes.join(","));
-  if ($("scMin").value) p.set("min_value", $("scMin").value);
-  if ($("scFrom").value) p.set("date_from", $("scFrom").value);
-  if ($("scTo").value) p.set("date_to", $("scTo").value);
-  if ($("scQ").value.trim()) p.set("q", $("scQ").value.trim());
-  if ($("scSector").value.trim()) p.set("sector", $("scSector").value.trim());
-  if ($("scCsuite").checked) p.set("csuite_only", "true");
-  if ($("scOfficers").checked) p.set("officers_only", "true");
-  $("scStatus").textContent = "Screening the stored history…";
-  try {
-    const r = await fetch("/api/screen?" + p.toString());
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    $("scRows").textContent = d.summary.rows;
-    $("scBuy").textContent = fmtMoney(d.summary.open_market_buy_value);
-    $("scSell").textContent = fmtMoney(d.summary.open_market_sell_value);
-    const net = $("scNet");
-    net.textContent = (d.summary.net_open_market_value > 0 ? "+" : "") + fmtMoney(d.summary.net_open_market_value);
-    net.className = "v " + (d.summary.net_open_market_value >= 0 ? "buy" : "sell");
-    $("scHead").innerHTML = TX_HEAD;
-    renderTxInto($("scBody"), d.transactions);
-    $("scStatus").textContent = d.transactions.length ? "" :
-      "No stored transactions match those filters. Widen the dates or drop a filter and run again.";
-  } catch (e2) {
-    $("scStatus").textContent = "Screen failed (" + e2.message + ").";
-  }
-});
-
-/* ── watchlist ───────────────────────────────────────────── */
-async function loadWatchlist(){
-  const el = $("watchList");
-  try {
-    const r = await fetch("/api/watchlist");
-    const d = await r.json();
-    if (!d.watchlist.length) {
-      el.innerHTML = '<div class="vempty">Nothing watched yet. Add an issuer above, or use the WATCH buttons on any company / insider page.</div>';
-      return;
-    }
-    el.innerHTML = "";
-    for (const w of d.watchlist) {
-      const row = document.createElement("div");
-      row.className = "wrow";
-      row.innerHTML = "<div>" + (w.kind === "issuer" ? "<span class='ticker'>" + esc(w.ref) + "</span> " : "") +
-        "<b style='color:#fff'>" + esc(w.label || w.ref) + "</b> <span style='color:var(--faint)'>" +
-        esc(w.kind.toUpperCase()) + " · added " + esc((w.created_at || "").slice(0, 10)) + "</span></div>";
-      const b = document.createElement("button");
-      b.className = "rm"; b.textContent = "REMOVE";
-      b.addEventListener("click", async () => {
-        await fetch("/api/watchlist/" + w.id, { method: "DELETE" });
-        loadWatchlist();
-      });
-      row.appendChild(b);
-      el.appendChild(row);
-    }
-  } catch (e) {
-    el.innerHTML = '<div class="vempty">Could not load the watchlist (' + esc(e.message) + ').</div>';
-  }
-}
-$("watchIssuerForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const t = $("wTicker").value.trim().toUpperCase();
-  if (!t) return;
-  await watchAdd("issuer", t, t, null);
-  $("wTicker").value = "";
-  loadWatchlist();
-});
-$("watchInsiderForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const q = $("wInsiderQ").value.trim();
-  const box = $("wInsiderMatches");
-  box.innerHTML = "";
-  if (q.length < 2) return;
-  try {
-    const r = await fetch("/api/db/insiders?q=" + encodeURIComponent(q));
-    const d = await r.json();
-    if (!d.insiders.length) {
-      box.innerHTML = '<span style="color:var(--faint);font-size:11px">NO INSIDERS IN THE STORE MATCH THAT NAME YET</span>';
-      return;
-    }
-    for (const ins of d.insiders) {
-      const chip = document.createElement("span");
-      chip.style.cssText = "border:1px solid #444;padding:3px 8px;cursor:pointer;font-size:11.5px;color:var(--text)";
-      chip.textContent = ins.name + " (" + ins.txns + " txn) — ADD";
-      chip.addEventListener("click", async () => { await watchAdd("insider", String(ins.id), ins.name, null); loadWatchlist(); });
-      box.appendChild(chip);
-    }
-  } catch (e2) {
-    box.innerHTML = '<span style="color:var(--red);font-size:11px">SEARCH FAILED</span>';
-  }
-});
-
-/* ── alerts ──────────────────────────────────────────────── */
-async function refreshAlertBadge(){
-  try {
-    const r = await _fetch("/api/alerts?limit=1");
-    if (!r.ok) return;
-    const d = await r.json();
-    const c = $("alertCnt");
-    c.textContent = d.unseen;
-    c.style.display = d.unseen ? "" : "none";
-    $("navAlerts").classList.toggle("alerts-on", d.unseen > 0);
-  } catch (e) {}
-}
-async function loadAlerts(){
-  const el = $("alertList");
-  try {
-    const r = await fetch("/api/alerts");
-    const d = await r.json();
-    if (!d.alerts.length) {
-      el.innerHTML = '<div class="vempty">No alerts yet. Alerts are generated when ingestion stores a new filing for a watched issuer or insider.</div>';
-    } else {
-      el.innerHTML = "";
-      for (const a of d.alerts) {
-        const row = document.createElement("div");
-        row.className = "alertrow";
-        row.innerHTML = (a.alert_seen ? "" : '<span class="new">NEW</span>') +
-          "<span class='ticker lk-co' data-t='" + esc(a.issuer_ticker || "") + "'>" + esc(a.issuer_ticker || "") + "</span>" +
-          "<span class='lk-ins' data-k='" + esc(a.insider_id || slugify(a.insider_name)) + "' style='color:#fff;font-weight:600'>" + esc(a.insider_name) + "</span>" +
-          "<span class='code " + codeClass(a) + "'>" + esc(a.code || "?") + "</span>" +
-          "<span>" + fmtNum(a.shares) + " @ " + fmtPrice(a.price) + " = <b>" + fmtMoney(a.value) + "</b></span>" +
-          "<span class='when'>filed " + (a.filed_date || "—") + "</span>";
-        row.title = "Click for the full filing";
-        row.addEventListener("click", () => showFiling(a.accession));
-        el.appendChild(row);
-      }
-    }
-    if (d.unseen) {
-      await fetch("/api/alerts/seen", { method: "POST" });
-      refreshAlertBadge();
-    }
-  } catch (e) {
-    el.innerHTML = '<div class="vempty">Could not load alerts (' + esc(e.message) + ').</div>';
-  }
-}
-
-/* ── ask this filing ─────────────────────────────────────── */
-let ASK_ACC = null;
-function resetAsk(accession){
-  ASK_ACC = accession;
-  $("askAns").textContent = "";
-  $("askQ").value = "";
-  $("askOff").style.display = ME.ai_configured ? "none" : "";
-  $("askOn").style.display = ME.ai_configured ? "" : "none";
-}
-async function askCurrent(){
-  const q = $("askQ").value.trim();
-  if (!q || !ASK_ACC) return;
-  const btn = $("askBtn");
-  btn.disabled = true; btn.textContent = "THINKING…";
-  $("askAns").textContent = "";
-  try {
-    const r = await fetch("/api/filing/" + encodeURIComponent(ASK_ACC) + "/ask", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: q })
-    });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const d = await r.json();
-    if (!d.configured) {
-      $("askAns").textContent = "AI is not configured on this service.";
-    } else {
-      $("askAns").innerHTML = esc(d.answer) +
-        '<span class="prov">ANSWERED BY ' + esc((d.provider || "").toUpperCase()) + " · " + esc(d.model || "") + " · GROUNDED IN THIS FILING ONLY</span>";
-    }
-  } catch (e) {
-    $("askAns").textContent = "The AI provider could not answer (" + e.message + "). Nothing was fabricated — try again later.";
-  }
-  btn.disabled = false; btn.textContent = "ASK ▸";
-}
-$("askBtn").addEventListener("click", askCurrent);
-$("askQ").addEventListener("keydown", e => { if (e.key === "Enter") askCurrent(); });
-
-fetchCrawlers(false);
-setInterval(() => fetchCrawlers(true), 60000);
-loadMe();
-route();
+// Searching lives inside the terminal — send the visitor to sign in.
+(function () {
+  function toLogin() { window.location.href = "/login.html"; }
+  var btn = document.querySelector(".cmdline button");
+  var input = document.querySelector(".cmdline input");
+  if (btn) btn.addEventListener("click", toLogin);
+  if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") toLogin(); });
+})();
 </script>
 </body>
 </html>

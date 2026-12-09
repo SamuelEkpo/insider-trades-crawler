@@ -59,7 +59,7 @@ $("f").addEventListener("submit", async e => {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({username: $("u").value.trim(), password: $("p").value})
     });
-    if (r.ok) { location.href = "/"; return; }
+    if (r.ok) { location.href = "/app.html"; return; }
     err.textContent = "ACCESS DENIED — username or password not recognised.";
     err.style.display = "block";
   } catch (ex) {

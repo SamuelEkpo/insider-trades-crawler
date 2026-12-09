@@ -42,10 +42,16 @@ the latest pull.
   from a real filing, shown exactly as reported. "Value" is shares × price
   per share as reported, for non-derivative trades only.
 
-## Access gate
+## Front door + access gate
 
-Set both variables on the API service and every page and data endpoint
-(except `/api/health`) requires the single login:
+The site root (`/`) is a **public landing page** — it carries no live
+data (its tape is static illustrative content baked into the HTML) and
+its Sign In buttons lead to the login page. The terminal itself lives at
+**`/app.html`**, behind the gate.
+
+Set both variables on the API service and the terminal plus every data
+endpoint (everything except the landing page, the login flow and
+`/api/health`) requires the single login:
 
 | Variable | Purpose |
 |---|---|
@@ -101,7 +107,8 @@ state — answers are never fabricated locally.
     `GET /api/alerts`, `POST /api/alerts/seen`,
     `POST /api/login`, `POST /api/logout`, `GET /api/me`
 - **Frontend:** single-page dark terminal UI (Bloomberg density × neon
-  buy/sell semantics) — `site/index.html`, plus `site/login.html`.
+  buy/sell semantics) — the terminal is `site/app.html`, the public
+  landing page is `site/index.html`, plus `site/login.html`.
   The API service serves the same UI at `/`, so it is a complete app on
   its own; the static site is the public entry point and proxies `/api/*`.
 
@@ -127,7 +134,9 @@ rewritten to the API service. Both auto-deploy on every push to `main`.
 - `TRADEBOT_USERNAME`, `TRADEBOT_PASSWORD` — the login *(required)*
 - `OPENROUTER_API_KEY` or `GEMINI_API_KEY` — optional, for Ask this filing
 
-Note: on the static-site deployment the HTML shell itself is served by
-Render's static host; the gate is enforced by the API on every data call,
-and the UI redirects to the login page before rendering any data. Pages
-served by the API service are gated end-to-end.
+Note: on the static-site deployment the terminal's HTML shell
+(`app.html`) itself is served by Render's static host; the gate is
+enforced by the API on every data call, and the UI redirects to the
+login page before rendering any data. Pages served by the API service
+are gated end-to-end (an unauthenticated hit on `/app.html` there
+redirects to the login page).
