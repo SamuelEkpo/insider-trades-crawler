@@ -1,0 +1,29 @@
+# Render blueprint — Insider Trades Crawler
+# Two services, mirroring Samuel's established pattern (API + static site):
+#   1. insider-trades-api  — FastAPI service (also serves the UI at / as a fallback)
+#   2. insider-trades-crawler — static site serving site/, with /api/* rewritten
+#      (proxied) to the API service so the frontend's relative calls work.
+services:
+  - type: web
+    name: insider-trades-api
+    runtime: python
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+
+  - type: web
+    name: insider-trades-crawler
+    runtime: static
+    branch: main
+    autoDeploy: true
+    buildCommand: ""
+    staticPublishPath: site
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://insider-trades-api.onrender.com/api/*

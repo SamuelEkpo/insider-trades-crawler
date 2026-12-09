@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insider Trades Crawler — SEC Form 4 Terminal</title>
+<style>
+  :root{
+    --bg:#05070a; --panel:#0b0f14; --panel2:#0e141c; --line:#1c2635;
+    --text:#c9d4e3; --dim:#6b7a90; --faint:#45536a;
+    --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --cyan:#38bdf8;
+    --mono:"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  header{border-bottom:1px solid var(--line);background:var(--panel);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .logo{font-size:17px;font-weight:700;letter-spacing:.5px;color:#fff}
+  .logo span{color:var(--green)}
+  .tag{color:var(--dim);font-size:11px;border:1px solid var(--line);padding:2px 7px;border-radius:3px}
+  .live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:5px;animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto}
+  input[type=text]{background:#000;border:1px solid var(--line);color:#fff;padding:8px 10px;font-family:var(--mono);font-size:13px;width:230px;text-transform:uppercase;outline:none}
+  input[type=text]:focus{border-color:var(--cyan)}
+  button{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:8px 14px;font-family:var(--mono);font-size:12px;cursor:pointer;letter-spacing:.5px}
+  button:hover{border-color:var(--cyan);color:#fff}
+  button.active{border-color:var(--green);color:var(--green)}
+  #matches{display:none;width:100%;padding:6px 16px;background:var(--panel2);border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap}
+  #matches .chip{border:1px solid var(--line);padding:3px 8px;cursor:pointer;font-size:12px}
+  #matches .chip:hover{border-color:var(--cyan);color:#fff}
+  #summary{display:flex;gap:0;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--panel)}
+  .stat{padding:9px 16px;border-right:1px solid var(--line);min-width:150px}
+  .stat .k{color:var(--dim);font-size:10px;letter-spacing:1px;text-transform:uppercase}
+  .stat .v{font-size:15px;margin-top:2px;color:#fff}
+  .stat .v.buy{color:var(--green)} .stat .v.sell{color:var(--red)}
+  #viewtitle{padding:8px 16px;color:var(--dim);font-size:12px;border-bottom:1px solid var(--line)}
+  #viewtitle b{color:#fff}
+  .wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;min-width:1080px}
+  th{ text-align:left;color:var(--dim);font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0}
+  td{padding:6px 10px;border-bottom:1px solid #121a26;white-space:nowrap;vertical-align:top}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#0d1420}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  th.num{text-align:right}
+  .ticker{color:var(--cyan);font-weight:700}
+  .insider{color:#fff}
+  .role{color:var(--dim);font-size:11px}
+  .code{display:inline-block;min-width:20px;text-align:center;padding:1px 5px;border-radius:2px;font-weight:700;font-size:11px}
+  .code.buy{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.4)}
+  .code.sell{background:rgba(239,68,68,.13);color:var(--red);border:1px solid rgba(239,68,68,.4)}
+  .code.grant{background:rgba(56,189,248,.12);color:var(--cyan);border:1px solid rgba(56,189,248,.35)}
+  .code.other{background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.3)}
+  .codelabel{color:var(--dim);font-size:11px;margin-left:5px}
+  .deriv{color:var(--amber);font-size:10px;border:1px solid rgba(245,158,11,.35);padding:0 4px;border-radius:2px;margin-left:5px}
+  #status{padding:26px 16px;color:var(--dim);text-align:center;display:none}
+  #status .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:rot 0.8s linear infinite;margin-right:8px;vertical-align:-2px}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  footer{padding:12px 16px;color:var(--faint);font-size:11px;border-top:1px solid var(--line);line-height:1.7}
+  /* detail modal */
+  #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:50;padding:24px 12px;overflow-y:auto}
+  #modal .box{background:var(--panel);border:1px solid var(--line);max-width:900px;margin:0 auto;padding:18px 20px}
+  #modal h2{margin:0 0 4px;font-size:15px;color:#fff}
+  #modal .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+  #modal table{min-width:0}
+  #modal td{white-space:normal}
+  #modal .fn{color:var(--dim);font-size:11px;line-height:1.6;margin-top:10px}
+  #closeModal{float:right}
+  @media (max-width:640px){ .stat{min-width:110px} input[type=text]{width:160px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">INSIDER<span>/</span>CRAWLER</div>
+  <div class="tag"><span class="live-dot"></span>LIVE · SEC EDGAR FORM 4</div>
+  <div class="controls">
+    <input type="text" id="q" placeholder="TICKER OR COMPANY — e.g. MSFT" autocomplete="off">
+    <button id="searchBtn">SEARCH</button>
+    <button id="latestBtn" class="active">LATEST MARKET</button>
+  </div>
+</header>
+<div id="matches"></div>
+
+<div id="summary">
+  <div class="stat"><div class="k">Transactions in view</div><div class="v" id="sRows">—</div></div>
+  <div class="stat"><div class="k">Open-market buys (P)</div><div class="v buy" id="sBuy">—</div></div>
+  <div class="stat"><div class="k">Open-market sells (S)</div><div class="v sell" id="sSell">—</div></div>
+  <div class="stat"><div class="k">Net open-market</div><div class="v" id="sNet">—</div></div>
+</div>
+<div id="viewtitle">Loading the latest insider filings from EDGAR…</div>
+
+<div id="status"></div>
+<div class="wrap">
+<table id="grid">
+  <thead><tr>
+    <th>Filed</th><th>Txn date</th><th>Insider</th><th>Issuer</th><th>Type</th>
+    <th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th><th class="num">Owned after</th>
+  </tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+</div>
+
+<footer>
+  Data: SEC EDGAR public filings (Form 4 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only.<br>
+  For information only — not financial advice. Insider activity is not a recommendation to buy or sell any security.
+</footer>
+
+<div id="modal"><div class="box">
+  <button id="closeModal">CLOSE ✕</button>
+  <h2 id="mTitle">Filing</h2>
+  <div class="sub" id="mSub"></div>
+  <div id="mBody"></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmtNum = n => n === null || n === undefined ? "—" : Number(n).toLocaleString("en-US",{maximumFractionDigits:3});
+const fmtMoney = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{maximumFractionDigits:0});
+const fmtPrice = n => n === null || n === undefined ? "—" : "$" + Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:4});
+
+function codeClass(t){
+  if (t.code === "P") return "buy";
+  if (t.code === "S") return "sell";
+  if (t.code === "A" || t.code === "G") return "grant";
+  return "other";
+}
+
+function setStatus(msg, spin){
+  const s = $("status");
+  if (!msg){ s.style.display = "none"; s.innerHTML = ""; return; }
+  s.style.display = "block";
+  s.innerHTML = (spin ? '<span class="spin"></span>' : "") + msg;
+}
+
+function renderSummary(sum){
+  $("sRows").textContent = sum.rows;
+  $("sBuy").textContent = fmtMoney(sum.open_market_buy_value) + "  (" + sum.open_market_buy_count + ")";
+  $("sSell").textContent = fmtMoney(sum.open_market_sell_value) + "  (" + sum.open_market_sell_count + ")";
+  const net = $("sNet");
+  net.textContent = fmtMoney(sum.net_open_market_value);
+  net.className = "v " + (sum.net_open_market_value >= 0 ? "buy" : "sell");
+}
+
+function renderRows(rows){
+  const tb = $("rows");
+  tb.innerHTML = "";
+  for (const t of rows){
+    const tr = document.createElement("tr");
+    const deriv = t.table === "derivative" ? '<span class="deriv">DERIV</span>' : "";
+    tr.innerHTML =
+      "<td>" + (t.filed_date || "—") + "</td>" +
+      "<td>" + (t.txn_date || "—") + "</td>" +
+      "<td><span class='insider'>" + esc(t.insider_name) + "</span><br><span class='role'>" + esc(t.insider_role) + "</span></td>" +
+      "<td><span class='ticker'>" + esc(t.issuer_ticker || "") + "</span> " + esc(t.issuer_name || "") + "</td>" +
+      "<td><span class='code " + codeClass(t) + "'>" + esc(t.code || "?") + "</span><span class='codelabel'>" + esc(t.code_label || "") + deriv + "</span></td>" +
+      "<td class='num'>" + fmtNum(t.shares) + "</td>" +
+      "<td class='num'>" + fmtPrice(t.price) + "</td>" +
+      "<td class='num'>" + fmtMoney(t.value) + "</td>" +
+      "<td class='num'>" + fmtNum(t.owned_after) + "</td>";
+    tr.title = "Click for the full filing";
+    tr.addEventListener("click", () => showFiling(t.accession));
+    tb.appendChild(tr);
+  }
+}
+
+function esc(s){
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+async function load(url, titleHtml){
+  setStatus("Fetching live filings from SEC EDGAR — first load can take a few seconds…", true);
+  $("rows").innerHTML = "";
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    renderSummary(data.summary);
+    renderRows(data.transactions);
+    $("viewtitle").innerHTML = titleHtml + " · updated " + new Date(data.generated_at).toLocaleTimeString();
+    if (!data.transactions.length) setStatus("No Form 4 transactions found for this view. Try another ticker or check back later — filings arrive throughout the US trading day.", false);
+    else setStatus("", false);
+  } catch (e) {
+    setStatus("Could not load filings from EDGAR (" + esc(e.message) + "). The SEC feed may be briefly unavailable — try again in a moment.", false);
+  }
+}
+
+function loadLatest(){
+  $("latestBtn").classList.add("active");
+  $("matches").style.display = "none";
+  load("/api/latest", "<b>LATEST MARKET</b> — most recent Form 4 insider transactions across all issuers");
+}
+
+async function loadCompany(ticker){
+  $("latestBtn").classList.remove("active");
+  load("/api/company/" + encodeURIComponent(ticker),
+       "<b>" + esc(ticker) + "</b> — recent Form 4 insider transactions for this issuer");
+}
+
+async function doSearch(){
+  const q = $("q").value.trim();
+  if (!q) return;
+  // Exact ticker? go straight there. Otherwise offer company matches.
+  try {
+    const r = await fetch("/api/companies?q=" + encodeURIComponent(q));
+    const data = await r.json();
+    const list = data.companies || [];
+    if (list.length && list[0].ticker === q.toUpperCase()){
+      loadCompany(list[0].ticker); return;
+    }
+    if (list.length === 1){ loadCompany(list[0].ticker); return; }
+    if (list.length > 1){
+      const m = $("matches");
+      m.innerHTML = "";
+      m.style.display = "flex";
+      for (const c of list){
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = c.ticker + " — " + c.name;
+        chip.addEventListener("click", () => { m.style.display = "none"; loadCompany(c.ticker); });
+        m.appendChild(chip);
+      }
+      setStatus("Multiple companies match — pick one above.", false);
+      return;
+    }
+    setStatus("No company matching “" + esc(q) + "” in the EDGAR company list.", false);
+  } catch (e) {
+    // Fall back to treating the input as a ticker.
+    loadCompany(q.toUpperCase());
+  }
+}
+
+async function showFiling(accession){
+  const modal = $("modal");
+  modal.style.display = "block";
+  $("mTitle").textContent = "Form 4 · " + accession;
+  $("mSub").textContent = "Loading filing…";
+  $("mBody").innerHTML = "";
+  try {
+    const r = await fetch("/api/filing/" + encodeURIComponent(accession));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const f = await r.json();
+    $("mTitle").textContent = (f.issuer_name || "") + " (" + (f.issuer_ticker || "") + ") — Form " + f.form;
+    $("mSub").innerHTML = "Insider: <b style='color:#fff'>" + esc(f.insider_name) + "</b> · " + esc(f.insider_role) +
+      " · Period of report: " + esc(f.period_of_report || "—") +
+      " · <a href='" + esc(f.xml_url || f.source_url) + "' target='_blank' rel='noopener'>Source filing on EDGAR ↗</a>";
+    let html = "<table><thead><tr><th>Date</th><th>Security</th><th>Type</th><th class='num'>Shares</th><th class='num'>Price</th><th class='num'>Value</th><th class='num'>Owned after</th></tr></thead><tbody>";
+    for (const t of f.transactions){
+      html += "<tr><td>" + (t.txn_date || "—") + "</td><td>" + esc(t.security_title || "") +
+        (t.table === "derivative" ? " <span class='deriv'>DERIV</span>" : "") + "</td>" +
+        "<td><span class='code " + codeClass(t) + "'>" + esc(t.code || "?") + "</span><span class='codelabel'>" + esc(t.code_label || "") + "</span></td>" +
+        "<td class='num'>" + fmtNum(t.shares) + "</td><td class='num'>" + fmtPrice(t.price) + "</td>" +
+        "<td class='num'>" + fmtMoney(t.value) + "</td><td class='num'>" + fmtNum(t.owned_after) + "</td></tr>";
+    }
+    html += "</tbody></table>";
+    const fns = Object.entries(f.footnotes || {});
+    if (fns.length){
+      html += "<div class='fn'><b>Footnotes as reported:</b><br>" + fns.map(([k,v]) => esc(k) + ": " + esc(v)).join("<br>") + "</div>";
+    }
+    $("mBody").innerHTML = html;
+  } catch (e) {
+    $("mSub").textContent = "Could not load this filing (" + e.message + ").";
+  }
+}
+
+$("closeModal").addEventListener("click", () => $("modal").style.display = "none");
+$("modal").addEventListener("click", e => { if (e.target === $("modal")) $("modal").style.display = "none"; });
+$("searchBtn").addEventListener("click", doSearch);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+$("latestBtn").addEventListener("click", loadLatest);
+loadLatest();
+</script>
+</body>
+</html>
