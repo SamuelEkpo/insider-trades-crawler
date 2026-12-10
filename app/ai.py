@@ -117,16 +117,22 @@ async def ask(parsed: dict, question: str) -> dict:
             candidates.remove(_gemini_working_model)
             candidates.insert(0, _gemini_working_model)
         last_error = None
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0)) as client:
             for model in candidates:
-                resp = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"},
-                    json={
-                        "systemInstruction": {"parts": [{"text": SYSTEM}]},
-                        "contents": [{"parts": [{"text": prompt}]}],
-                    },
-                )
+                try:
+                    resp = await client.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                        headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"},
+                        json={
+                            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+                            "contents": [{"parts": [{"text": prompt}]}],
+                        },
+                    )
+                except httpx.TransportError as exc:
+                    # Timeouts carry an empty message; name the type so the
+                    # failure is diagnosable, then try the next model.
+                    last_error = f"Gemini request for model {model} failed: {type(exc).__name__}"
+                    continue
                 if resp.status_code == 200:
                     parts = resp.json()["candidates"][0]["content"]["parts"]
                     answer = "".join(p.get("text", "") for p in parts)
