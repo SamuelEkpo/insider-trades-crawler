@@ -141,7 +141,10 @@ async def ask(parsed: dict, question: str) -> dict:
                     f"Gemini returned HTTP {resp.status_code} for model {model}: "
                     f"{resp.text[:200]}"
                 )
-                if resp.status_code != 404:
+                # 404 = retired name; 429/500/503 = capacity — either way
+                # the next model in the chain may answer. Auth/config
+                # errors (400/401/403) would fail identically, so stop.
+                if resp.status_code not in (404, 429, 500, 503):
                     break
         raise RuntimeError(last_error or "Gemini request failed")
     return {
