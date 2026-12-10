@@ -100,9 +100,13 @@ async def _enumerate_day(client: EdgarClient, day: date,
 
 
 async def _fetch_and_store(client: EdgarClient, store: Store, picks: list[dict],
-                           progress=None) -> tuple[int, int]:
-    """Fetch filings (skipping ones already stored) and insert them."""
-    known = store.known_accessions()
+                           progress=None, skip_by: str = "transactions"
+                           ) -> tuple[int, int]:
+    """Fetch filings (skipping ones already stored) and insert them.
+    skip_by='filings' re-processes filings that have transactions but no
+    filings-table record (the legacy store) so their metadata backfills."""
+    known = (store.known_filing_accessions() if skip_by == "filings"
+             else store.known_accessions())
     todo = [p for p in picks if p["accession"] not in known]
     f_new = t_new = 0
     done = 0
@@ -160,7 +164,7 @@ async def _company_history(client: EdgarClient, store: Store, cik: int,
         except httpx.HTTPError:
             continue
         collect(block)
-    return await _fetch_and_store(client, store, picks)
+    return await _fetch_and_store(client, store, picks, skip_by="filings")
 
 
 async def _reconcile_amendments(client: EdgarClient, store: Store) -> dict:
@@ -405,5 +409,5 @@ async def ingest_company_live(client: EdgarClient, store: Store, ticker: str,
             )
         if len(picks) >= cap:
             break
-    await _fetch_and_store(client, store, picks)
+    await _fetch_and_store(client, store, picks, skip_by="filings")
     return True

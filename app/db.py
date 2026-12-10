@@ -387,6 +387,15 @@ class Store:
         )
         return {r["accession"] for r in rows}
 
+    def known_filing_accessions(self) -> set[str]:
+        """Accessions with a filings-table record. Legacy filings have
+        transactions but no filings record; company history passes skip on
+        THIS set so those filings get re-processed once — recording the
+        filing, its holdings, and backfilling the transaction metadata
+        (direct/indirect, form, footnotes) the old pipeline never kept."""
+        rows = self._all("SELECT accession FROM filings")
+        return {r["accession"] for r in rows}
+
     # ---- filing records + amendment supersession -------------------------
     def _record_filing_locked(self, parsed: dict, insider_id, txn_count: int):
         """Insert/refresh the filings-table row for a parsed filing.
@@ -555,6 +564,27 @@ class Store:
                     row = cur.fetchone()
                     if row is not None:
                         new_ids.append(row[0])
+                    else:
+                        # The transaction was already stored — by the legacy
+                        # Form-4-only pipeline, which kept no D/I, form or
+                        # footnote columns. Backfill those fields (NULLs
+                        # only) so re-processing a filing heals its rows
+                        # instead of leaving permanent gaps.
+                        self._exec(
+                            """UPDATE transactions SET
+                                 direct_indirect = COALESCE(direct_indirect, ?),
+                                 form_type = COALESCE(form_type, ?),
+                                 period_of_report = COALESCE(period_of_report, ?),
+                                 footnote_texts = CASE WHEN footnote_texts IS NULL
+                                     OR footnote_texts = '[]' THEN ? ELSE footnote_texts END
+                               WHERE accession = ? AND txn_index = ?""",
+                            (
+                                t.get("direct_indirect"), t.get("form") or form,
+                                parsed.get("period_of_report"),
+                                _json.dumps(t.get("footnote_texts") or []),
+                                t["accession"], idx,
+                            ),
+                        )
                 for hidx, h in enumerate(holds):
                     self._exec(
                         """INSERT INTO holdings (
@@ -917,7 +947,12 @@ class Store:
             clauses.append("issuer_cik = ?")
             params.append(_cik(issuer_cik))
         txns = self._all(
-            f"""SELECT accession, filed_date, form_type, insider_id, insider_name,
+            f"""SELECT accession, filed_date,
+                       -- Legacy rows predate the form_type column; every one
+                       -- came through the old Form 4 pipeline, so '4' is the
+                       -- honest fallback until the filing is re-processed.
+                       COALESCE(form_type, '4') AS form_type,
+                       insider_id, insider_name,
                        issuer_cik, issuer_ticker, issuer_name, security_title,
                        table_kind, owned_after AS shares, direct_indirect,
                        NULL AS indirect_nature, 'transaction' AS source, id AS seq
