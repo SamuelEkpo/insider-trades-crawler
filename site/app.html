@@ -178,19 +178,20 @@
   footer b{color:var(--amber)}
   footer .advice{color:#888;white-space:nowrap;font-weight:700;letter-spacing:.5px}
 
-  /* ── spider web view ──────────────────────────────────────── */
-  .webbar{display:flex;align-items:center;gap:12px;padding:6px 12px;background:#000;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+  /* ── spider web view: Design 3, Golden Web ───────────────── */
+  .webbar{display:flex;align-items:center;gap:12px;padding:7px 12px;background:linear-gradient(180deg,#14100a,#0d0b08);border-bottom:1px solid rgba(212,175,55,.28);flex-wrap:wrap;font-family:Georgia,"Times New Roman",serif}
   .webtoggle{display:flex;gap:4px}
-  .webtoggle button{background:#8a8a8a;color:#0a0a0a;border:none;font-family:inherit;font-weight:700;font-size:11px;padding:3px 10px;cursor:pointer;letter-spacing:.4px}
-  .webtoggle button:hover{background:#b5b5b5}
-  .webtoggle button.on{background:var(--amber)}
-  .webmeta{color:var(--faint);font-size:10.5px;letter-spacing:.6px}
-  .webmeta b{color:var(--amber)}
-  #webwrap{display:none;position:relative;background:radial-gradient(circle at 50% 46%,#0b0b0b 0%,#050505 68%);border-bottom:1px solid var(--line)}
-  #webcanvas{display:block;width:100%}
-  #webtip{display:none;position:absolute;pointer-events:none;background:#111;border:1px solid var(--amber);color:var(--text);font-size:11px;padding:5px 8px;line-height:1.5;z-index:5;max-width:260px}
-  #webtip b{color:#fff}
-  #webempty{padding:26px 16px;text-align:center}
+  .webtoggle button{background:transparent;color:#a68d4d;border:1px solid rgba(212,175,55,.45);font-family:inherit;font-weight:700;font-size:11px;padding:4px 11px;cursor:pointer;letter-spacing:.7px}
+  .webtoggle button:hover{border-color:#d4af37;color:#f6e27a}
+  .webtoggle button.on{background:#d4af37;border-color:#d4af37;color:#0d0b08}
+  .webmeta{color:#a68d4d;font-size:11px;letter-spacing:.6px;line-height:1.5}
+  .webmeta b{color:#f6e27a}
+  .webmeta .goldbuy{color:#f6e27a}.webmeta .coppersell{color:#c97b4a}.webmeta .mixedgold{color:#d4af37}
+  #webwrap{display:none;position:relative;width:100%;min-width:0;background:radial-gradient(ellipse at 50% 46%,#171208 0%,#0d0b08 72%);border-bottom:1px solid rgba(212,175,55,.28)}
+  #webcanvas{display:block;width:100%;touch-action:pan-y}
+  #webtip{display:none;position:absolute;pointer-events:none;background:rgba(20,16,10,.96);border:1px solid #d4af37;color:#e8dcc0;font-family:Georgia,"Times New Roman",serif;font-size:11.5px;padding:6px 9px;line-height:1.5;z-index:5;max-width:260px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+  #webtip b{color:#f9ecb8}
+  #webempty{padding:26px 16px;text-align:center;color:#a68d4d;font-family:Georgia,"Times New Roman",serif;font-size:12px;letter-spacing:.4px;line-height:1.7}
 
   /* ── form badges + amendment label ──────────────────────── */
   .fmbadge{display:inline-block;border:1px solid #555;color:#bbb;padding:0 4px;font-size:10px;font-weight:700;margin-right:5px;vertical-align:1px}
@@ -199,15 +200,15 @@
 
   /* ── roaming spider (crawls the interface along relationships) ── */
   #roamTrail{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:39}
-  #roamTrail line{stroke:rgba(255,176,0,.5);stroke-width:1}
+  #roamTrail line{stroke:rgba(212,175,55,.62);stroke-width:1.4;stroke-linecap:round}
   #roamSpider{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:40;pointer-events:none;display:none}
   #roamSpider .legs{transform-origin:15px 15px;animation:legwig .28s ease-in-out infinite alternate}
   @keyframes legwig{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
-  tbody tr.spider-hit td{background:rgba(255,176,0,.17)!important}
+  tbody tr.spider-hit td{background:rgba(212,175,55,.17)!important}
   tbody tr.spider-hit{transition:none}
-  .roambtn{background:#8a8a8a;color:#0a0a0a;border:none;font-family:inherit;font-weight:700;font-size:11px;padding:3px 10px;cursor:pointer;letter-spacing:.4px}
-  .roambtn:hover{background:#b5b5b5}
-  .roambtn.on{background:var(--amber)}
+  .roambtn{background:transparent;color:#a68d4d;border:1px solid rgba(212,175,55,.45);font-family:inherit;font-weight:700;font-size:11px;padding:4px 11px;cursor:pointer;letter-spacing:.7px}
+  .roambtn:hover{border-color:#d4af37;color:#f6e27a}
+  .roambtn.on{background:#d4af37;border-color:#d4af37;color:#0d0b08}
   /* ── clusters view ──────────────────────────────────────── */
   .clusterrow{padding:8px 12px;border-bottom:1px solid var(--line2);font-size:11.5px;line-height:1.7}
   .clusterrow:hover{background:#101010}
@@ -476,12 +477,12 @@
 <svg id="roamTrail" aria-hidden="true"></svg>
 <div id="roamSpider" aria-hidden="true">
   <svg width="30" height="30" viewBox="0 0 30 30">
-    <g class="legs" stroke="#ffb000" stroke-width="1.4" fill="none" stroke-linecap="round">
+    <g class="legs" stroke="#d4af37" stroke-width="1.4" fill="none" stroke-linecap="round">
       <path d="M11 12 L3 6"/><path d="M10 15 L2 14"/><path d="M10 18 L3 23"/><path d="M12 20 L7 27"/>
       <path d="M19 12 L27 6"/><path d="M20 15 L28 14"/><path d="M20 18 L27 23"/><path d="M18 20 L23 27"/>
     </g>
-    <ellipse cx="15" cy="17" rx="4.6" ry="5.6" fill="#ffb000"/>
-    <circle cx="15" cy="10.5" r="2.8" fill="#ffb000"/>
+    <ellipse cx="15" cy="17" rx="4.6" ry="5.6" fill="#d4af37"/>
+    <circle cx="15" cy="10.5" r="2.8" fill="#d4af37"/>
   </svg>
 </div>
 
@@ -758,6 +759,7 @@ let webMode = false;
 let webSpinNext = true;          // spin-in animation on the next build
 let webGraph = null;             // graph for the crawler on screen
 let webHit = [];                 // node hit targets, refreshed per frame
+let webHover = null;             // hovered/tapped node: its strands stay lit
 let webRaf = 0, webStart = 0;
 const webReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -799,7 +801,7 @@ function buildWebGraph(rows){
 function layoutWeb(g, W, H){
   const cx = W / 2, cy = H * 0.48;
   const R = Math.max(60, Math.min(W, H) / 2 - 48);
-  const r1 = R * 0.38, r2 = R * 0.92;
+  const r1 = R * 0.52, r2 = R * 0.92;
   const nodes = new Map();
   g.companies.forEach((c, i) => {
     if (i === 0) { c.angle = 0; c.r = 0; c.birth = 0.05; }
@@ -816,12 +818,28 @@ function layoutWeb(g, W, H){
   const start = desired.length && desired[0].want !== null ? desired[0].want : -Math.PI / 2;
   desired.forEach((d, i) => { d.ins.angle = start + i * (2 * Math.PI / n); d.ins.r = r2; nodes.set("i|" + d.ins.key, d.ins); });
   const maxV = Math.max(1, ...g.companies.map(c => c.value), ...g.insiders.map(i => i.value));
-  for (const nd of nodes.values()) nd.radius = (nd.type === "company" ? 7 : 4.5) + (nd.type === "company" ? 9 : 6) * Math.sqrt(nd.value / maxV);
+  for (const nd of nodes.values()) {
+    nd.linkBuys = 0; nd.linkSells = 0; nd.linkMixed = 0;
+    if (nd.type === "company") {
+      nd.radius = nd.r === 0
+        ? Math.max(21, Math.min(38, R * 0.16))
+        : Math.max(12.5, Math.min(21, R * 0.088)) + 1.5 * Math.sqrt(nd.value / maxV);
+    } else {
+      nd.radius = 4.8 + 1.7 * Math.sqrt(nd.value / maxV);
+    }
+  }
   const maxE = Math.max(1, ...g.edges.map(e => e.value));
   g.edges.forEach((e, i) => {
     e.a = nodes.get("i|" + e.insider); e.b = nodes.get("c|" + e.company);
-    e.birth = 0.3 + i * 0.04; e.w = 1 + 2.4 * Math.sqrt(e.value / maxE);
-    e.col = e.buys > e.sells ? "34,255,136" : e.sells > e.buys ? "255,59,92" : "255,176,0";
+    e.birth = 0.3 + i * 0.04; e.w = 1.7 + 4.8 * Math.sqrt(e.value / maxE);
+    e.kind = e.buys > e.sells ? "buy" : e.sells > e.buys ? "sell" : "mixed";
+    e.col = e.kind === "buy" ? "246,226,122" : e.kind === "sell" ? "201,123,74" : "212,175,55";
+    for (const nd of [e.a, e.b]) {
+      if (!nd) continue;
+      if (e.kind === "buy") nd.linkBuys++;
+      else if (e.kind === "sell") nd.linkSells++;
+      else nd.linkMixed++;
+    }
     if (e.a) e.a.birth = Math.min(e.a.birth || 9, e.birth - 0.05);
   });
   for (const ins of g.insiders) if (ins.birth === undefined || ins.birth > 5) ins.birth = 0.9;
@@ -831,7 +849,7 @@ function layoutWeb(g, W, H){
 function sizeWebCanvas(){
   const cv = $("webcanvas"), wrap = $("webwrap");
   const W = wrap.clientWidth || 800;
-  const H = W < 640 ? Math.round(Math.min(470, Math.max(340, W * 0.95))) : 540;
+  const H = W < 640 ? 470 : 540;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv._w !== W || cv._h !== H || cv._dpr !== dpr) {
     cv._w = W; cv._h = H; cv._dpr = dpr;
@@ -859,45 +877,67 @@ function drawWeb(now){
   ctx.clearRect(0, 0, W, H);
   const P = new Map();
   for (const nd of lay.nodes) P.set(nd, webPos(nd, lay, sway));
-  /* scaffolding: spokes + rings (the web itself) */
-  ctx.lineWidth = 1;
-  const spokes = lay.nodes.filter(nd => nd.r > 0);
-  spokes.forEach((nd, i) => {
-    const p = prog(i * 0.02), pt = P.get(nd);
-    ctx.strokeStyle = "rgba(255,176,0," + (0.10 * p).toFixed(3) + ")";
+  const hoverEdges = webHover
+    ? new Set(webGraph.edges.filter(e => e.a === webHover || e.b === webHover))
+    : null;
+  const hoverNodes = webHover ? new Set([webHover]) : null;
+  if (hoverEdges) for (const e of hoverEdges) { hoverNodes.add(e.a); hoverNodes.add(e.b); }
+  const dim = webHover ? 0.34 : 1;
+  /* Golden scaffolding: heavy gold spokes and concentric web rings,
+     matching the approved Design 3 preview. */
+  const ringCompanies = lay.nodes.filter(nd => nd.type === "company" && nd.r > 0);
+  const scaffoldAngles = ringCompanies.length >= 3
+    ? ringCompanies.map(nd => nd.angle + sway)
+    : Array.from({ length: 7 }, (_, i) => sway - Math.PI / 2 + i * 2 * Math.PI / 7);
+  const polygon = (radius, alpha, width) => {
+    ctx.strokeStyle = "rgba(212,175,55," + alpha + ")";
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    scaffoldAngles.forEach((a, i) => {
+      const x = lay.cx + Math.cos(a) * radius, y = lay.cy + Math.sin(a) * radius;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.closePath(); ctx.stroke();
+  };
+  if (prog(0.08) > 0) {
+    ctx.save(); ctx.globalAlpha = prog(0.08) * dim;
+    polygon(lay.r1 * 0.42, 0.20, Math.max(1.2, lay.R * 0.007));
+    polygon(lay.r1 * 0.68, 0.23, Math.max(1.5, lay.R * 0.009));
+    polygon(lay.r1 * 0.86, 0.25, Math.max(1.8, lay.R * 0.010));
+    polygon(lay.r1, 0.27, Math.max(2, lay.R * 0.012));
+    ctx.restore();
+  }
+  ringCompanies.forEach((nd, i) => {
+    const p = prog(0.04 + i * 0.025), pt = P.get(nd);
+    ctx.strokeStyle = "rgba(212,175,55," + (0.55 * p * dim).toFixed(3) + ")";
+    ctx.lineWidth = Math.max(1.4, lay.R * 0.009);
     ctx.beginPath(); ctx.moveTo(lay.cx, lay.cy);
     ctx.lineTo(lay.cx + (pt.x - lay.cx) * p, lay.cy + (pt.y - lay.cy) * p); ctx.stroke();
   });
-  const ring = (list, alpha) => {
-    if (list.length < 2) return;
-    ctx.strokeStyle = "rgba(200,200,200," + alpha + ")";
+  const insiders = lay.nodes.filter(nd => nd.type === "insider");
+  if (insiders.length >= 3 && prog(0.3) > 0) {
+    ctx.save(); ctx.globalAlpha = prog(0.3) * dim;
+    ctx.strokeStyle = "rgba(212,175,55,0.18)";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    list.forEach((nd, i) => { const pt = P.get(nd); i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y); });
-    ctx.closePath(); ctx.stroke();
-  };
-  if (prog(0.3) > 0) {
-    ctx.save(); ctx.globalAlpha = prog(0.3);
-    ring(lay.nodes.filter(nd => nd.type === "company" && nd.r > 0), 0.13);
-    ring(lay.nodes.filter(nd => nd.type === "insider"), 0.10);
-    ctx.strokeStyle = "rgba(200,200,200,0.05)";
-    ctx.beginPath();
-    for (let i = 0; i <= 18; i++) {
-      const a = sway + i * Math.PI / 9, x = lay.cx + Math.cos(a) * lay.R * 0.62, y = lay.cy + Math.sin(a) * lay.R * 0.62;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
-    ctx.stroke(); ctx.restore();
+    insiders.forEach((nd, i) => { const pt = P.get(nd); i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y); });
+    ctx.closePath(); ctx.stroke(); ctx.restore();
   }
-  /* real strands: insider — company, only where filings link them */
+  /* Real strands: bright gold = buy-dominant, copper = sell-dominant,
+     mid-gold = mixed. Width follows reported value, as in the preview. */
+  const strandScale = W < 640 ? 0.78 : 1;
+  ctx.lineCap = "round";
   for (const e of webGraph.edges) {
     const p = prog(e.birth); if (p <= 0) continue;
     const a = P.get(e.a), b = P.get(e.b); if (!a || !b) continue;
-    ctx.strokeStyle = "rgba(" + e.col + "," + (0.55 * p).toFixed(3) + ")";
-    ctx.lineWidth = e.w;
+    const lit = !hoverEdges || hoverEdges.has(e);
+    ctx.strokeStyle = "rgba(" + e.col + "," + ((lit ? 0.88 : 0.10) * p).toFixed(3) + ")";
+    ctx.lineWidth = e.w * strandScale * (hoverEdges && lit ? 1.18 : 1);
     ctx.beginPath(); ctx.moveTo(b.x, b.y);
     ctx.lineTo(b.x + (a.x - b.x) * p, b.y + (a.y - b.y) * p); ctx.stroke();
   }
   ctx.lineWidth = 1;
-  /* the spider, crawling a strand */
+  /* the golden spider, crawling a strand */
   if (!webReduced && webGraph.edges.length) {
     const cyc = Math.floor(now / 2600), u = (now % 2600) / 2600;
     const e = webGraph.edges[cyc % webGraph.edges.length];
@@ -905,40 +945,82 @@ function drawWeb(now){
       const a = P.get(e.a), b = P.get(e.b);
       const dir = cyc % 2 ? 1 - u : u;
       const x = b.x + (a.x - b.x) * dir, y = b.y + (a.y - b.y) * dir;
-      ctx.strokeStyle = "rgba(255,176,0,.85)"; ctx.fillStyle = "#ffb000";
-      for (let l = 0; l < 8; l++) {
-        const la = l * Math.PI / 4 + Math.sin(now * 0.02 + l) * 0.18;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(la) * 7, y + Math.sin(la) * 7); ctx.stroke();
+      const heading = Math.atan2(a.y - b.y, a.x - b.x) + (cyc % 2 ? Math.PI : 0);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(heading + Math.PI / 2);
+      ctx.strokeStyle = "#d4af37"; ctx.fillStyle = "#d4af37"; ctx.lineWidth = 1.5;
+      for (const s of [-1, 1]) for (let l = 0; l < 4; l++) {
+        const wig = Math.sin(now * 0.02 + l * 1.7 + (s > 0 ? 2 : 0)) * 1.6;
+        ctx.beginPath(); ctx.moveTo(s * 2.4, -4 + l * 3);
+        ctx.lineTo(s * (7 + l), -8 + l * 5 + wig); ctx.stroke();
       }
-      ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 1.5, 4.4, 6.2, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -5.8, 2.8, 0, 7); ctx.fill();
+      ctx.restore();
     }
   }
-  /* nodes + labels */
+  /* Nodes + serif labels. Companies are double-ringed gold discs with
+     the ticker inside; insiders are semantic gold/copper points with
+     their real linked value beside the name. */
   webHit = [];
   ctx.textAlign = "center";
+  const clampX = (x, pad) => Math.max(pad, Math.min(W - pad, x));
   for (const nd of lay.nodes) {
     const p = prog(nd.birth || 0); if (p <= 0) continue;
     const pt = P.get(nd);
-    const pulse = nd.r === 0 && !webReduced ? 1 + 0.05 * Math.sin(now * 0.002) : 1;
+    const pulse = nd.r === 0 && !webReduced ? 1 + 0.035 * Math.sin(now * 0.002) : 1;
     const r = nd.radius * p * pulse;
-    webHit.push({ nd, x: pt.x, y: pt.y, r: r + 7 });
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, 7);
+    const lit = !hoverNodes || hoverNodes.has(nd);
+    ctx.save(); ctx.globalAlpha = lit ? 1 : 0.34;
+    webHit.push({ nd, x: pt.x, y: pt.y, r: Math.max(r + 7, nd.type === "insider" ? 15 : 0) });
     if (nd.type === "company") {
-      ctx.fillStyle = nd.r === 0 ? "#ffb000" : "#0d0d0d"; ctx.fill();
-      ctx.strokeStyle = "#ffb000"; ctx.lineWidth = 1.4; ctx.stroke(); ctx.lineWidth = 1;
-      ctx.fillStyle = nd.r === 0 ? "#000" : "#ffb000";
-      ctx.font = "700 10.5px \"IBM Plex Mono\",monospace";
-      if (nd.r === 0) ctx.fillText(nd.ticker || "?", pt.x, pt.y + 3.5);   /* hub: label inside the disc */
-      else ctx.fillText(nd.ticker || "?", pt.x, pt.y + r + 13);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r + 4, 0, 7);
+      ctx.strokeStyle = webHover === nd ? "rgba(246,226,122,.85)" : "rgba(212,175,55,.32)";
+      ctx.lineWidth = webHover === nd ? 1.8 : 1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, 7);
+      ctx.fillStyle = nd.r === 0 ? "#1c1508" : "#14100a"; ctx.fill();
+      ctx.strokeStyle = nd.r === 0 ? "#f6e27a" : "#d4af37";
+      ctx.lineWidth = nd.r === 0 ? 2.6 : 2; ctx.stroke();
+      const ticker = nd.ticker || "?";
+      const baseSize = nd.r === 0 ? Math.min(20, r * 0.58) : Math.min(12, r * 0.62);
+      ctx.fillStyle = nd.r === 0 ? "#f9ecb8" : "#f6e27a";
+      ctx.font = "700 " + Math.max(8, baseSize - Math.max(0, ticker.length - 4) * 1.2) +
+        "px Georgia,'Times New Roman',serif";
+      ctx.fillText(ticker, pt.x, pt.y + baseSize * 0.36);
+      const coName = nd.name.length > 27 ? nd.name.slice(0, 26) + "…" : nd.name;
+      ctx.fillStyle = "#a68d4d";
+      ctx.font = (W < 640 ? "9px" : "10.5px") + " Georgia,'Times New Roman',serif";
+      if (W >= 640) {
+        if (nd.r === 0) {
+          ctx.fillText(coName, clampX(pt.x, 72), pt.y + r + 18);
+        } else {
+          const dx = lay.cx - pt.x, dy = lay.cy - pt.y, len = Math.hypot(dx, dy) || 1;
+          ctx.fillText(coName, clampX(pt.x + dx / len * (r + 15), 72), pt.y + dy / len * (r + 15) + 3);
+        }
+      }
     } else {
-      ctx.fillStyle = "#101010"; ctx.fill();
-      ctx.strokeStyle = "#8a8a8a"; ctx.stroke();
-      ctx.fillStyle = "#cfcfcf";
-      ctx.font = "10px \"IBM Plex Mono\",monospace";
-      const nm = nd.name.length > 19 ? nd.name.slice(0, 18) + "…" : nd.name;
-      ctx.fillText(nm, pt.x, pt.y - r - 5);
+      const kind = nd.linkBuys > nd.linkSells ? "buy" : nd.linkSells > nd.linkBuys ? "sell" : "mixed";
+      const col = kind === "buy" ? "#f6e27a" : kind === "sell" ? "#c97b4a" : "#d4af37";
+      if (webHover === nd) {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, r + 6, 0, 7);
+        ctx.strokeStyle = "rgba(246,226,122,.8)"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, 7);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = "#0d0b08"; ctx.lineWidth = 1; ctx.stroke();
+      const maxName = W < 640 ? 16 : 20;
+      const nm = nd.name.length > maxName ? nd.name.slice(0, maxName - 1) + "…" : nd.name;
+      const lx = clampX(pt.x, W < 640 ? 50 : 66);
+      const above = Math.sin(nd.angle) < -0.12;
+      ctx.fillStyle = "#e8dcc0";
+      ctx.font = "600 " + (W < 640 ? "9.5px" : "12px") + " Georgia,'Times New Roman',serif";
+      ctx.fillText(nm, lx, above ? pt.y - r - 7 : pt.y + r + 15);
+      ctx.fillStyle = col;
+      ctx.font = (W < 640 ? "8.5px" : "10.5px") + " Georgia,'Times New Roman',serif";
+      ctx.fillText(fmtCompact(nd.value), lx, above ? pt.y - r - 21 : pt.y + r + 29);
     }
+    ctx.restore();
   }
+  ctx.lineWidth = 1;
   if (webMode && currentView === "home") webRaf = requestAnimationFrame(drawWeb);
   else webRaf = 0;
 }
@@ -948,6 +1030,7 @@ function startWebAnim(){ if (!webRaf && webMode) { webRaf = requestAnimationFram
 
 function buildWeb(name){
   const rows = webRowsFor(name);
+  webHover = null; $("webtip").style.display = "none";
   webGraph = buildWebGraph(rows);
   const meta = CRAWLER_META[name];
   const spin = webSpinNext; webSpinNext = true;
@@ -957,15 +1040,16 @@ function buildWeb(name){
     const em = $("webempty");
     em.style.display = "block";
     em.textContent = "THE " + meta.tab + " WEB IS EMPTY — no linked insider–company trades in the current pull. Filings arrive throughout the US trading day; this web spins itself the moment linked trades land.";
-    $("webmeta").innerHTML = "<b>" + meta.tab + " WEB</b> — 0 LINKS · NO DATA IN THIS SLICE RIGHT NOW";
+    $("webmeta").innerHTML = "<b>" + meta.tab + " GOLDEN WEB</b> — 0 LINKS · NO DATA IN THIS SLICE RIGHT NOW";
     stopWebAnim();
     return;
   }
   $("webcanvas").style.display = "block";
   $("webempty").style.display = "none";
-  $("webmeta").innerHTML = "<b>" + meta.tab + " WEB</b> — " + webGraph.edges.length + " LINKS · " +
+  $("webmeta").innerHTML = "<b>" + meta.tab + " GOLDEN WEB</b> — " + webGraph.edges.length + " LINKS · " +
     webGraph.companies.length + " COMPANIES · " + webGraph.insiders.length + " INSIDERS · SPUN FROM " +
-    webGraph.rows + " LIVE TRANSACTIONS · CLICK A NODE TO OPEN IT";
+    webGraph.rows + " LIVE TRANSACTIONS · <span class=\"goldbuy\">BRIGHT GOLD = BUY-DOMINANT</span> · " +
+    "<span class=\"coppersell\">COPPER = SELL-DOMINANT</span> · <span class=\"mixedgold\">MID-GOLD = MIXED</span> · CLICK A NODE TO OPEN IT";
   startWebAnim();
 }
 
@@ -991,19 +1075,36 @@ function webNodeAt(ev){
   }
   return best ? best.h.nd : null;
 }
-$("webcanvas").addEventListener("mousemove", ev => {
+function webShowTip(ev){
   const nd = webNodeAt(ev), tip = $("webtip");
+  webHover = nd;
   if (!nd) { tip.style.display = "none"; $("webcanvas").style.cursor = ""; return; }
   $("webcanvas").style.cursor = "pointer";
+  const links = (nd.linkBuys || 0) + (nd.linkSells || 0) + (nd.linkMixed || 0);
+  const linkText = links + " linked " + (links === 1 ? "strand" : "strands") +
+    " · " + (nd.linkBuys || 0) + " buy-dominant · " + (nd.linkSells || 0) + " sell-dominant" +
+    ((nd.linkMixed || 0) ? " · " + nd.linkMixed + " mixed" : "");
+  const tradeText = nd.n + (nd.n === 1 ? " trade" : " trades") + " in view · " +
+    fmtCompact(nd.value) + " total<br>" + linkText;
   tip.innerHTML = nd.type === "company"
-    ? "<b>" + esc(nd.ticker) + "</b> " + esc(nd.name) + "<br>" + nd.n + " trades in view · " + fmtCompact(nd.value) + " total"
-    : "<b>" + esc(nd.name) + "</b><br>" + nd.n + " trades in view · " + fmtCompact(nd.value) + " total";
+    ? "<b>" + esc(nd.ticker) + "</b> " + esc(nd.name) + "<br>" + tradeText
+    : "<b>" + esc(nd.name) + "</b><br>" + tradeText;
   const wrap = $("webwrap").getBoundingClientRect(), cv = $("webcanvas").getBoundingClientRect();
-  tip.style.left = Math.min(wrap.width - 270, Math.max(4, ev.clientX - cv.left + 14)) + "px";
+  tip.style.left = Math.min(Math.max(4, wrap.width - 270), Math.max(4, ev.clientX - cv.left + 14)) + "px";
   tip.style.top = Math.max(4, ev.clientY - cv.top - 8) + "px";
   tip.style.display = "block";
-});
-$("webcanvas").addEventListener("mouseleave", () => { $("webtip").style.display = "none"; });
+}
+$("webcanvas").addEventListener("pointermove", webShowTip);
+$("webcanvas").addEventListener("pointerdown", webShowTip);
+$("webcanvas").addEventListener("touchstart", ev => {
+  if (ev.touches[0]) webShowTip(ev.touches[0]);
+}, { passive: true });
+const webClearHover = () => {
+  webHover = null; $("webtip").style.display = "none"; $("webcanvas").style.cursor = "";
+};
+$("webcanvas").addEventListener("pointerleave", webClearHover);
+$("webcanvas").addEventListener("pointercancel", webClearHover);
+$("webcanvas").addEventListener("touchcancel", webClearHover);
 $("webcanvas").addEventListener("click", ev => {
   const nd = webNodeAt(ev);
   if (!nd) return;
