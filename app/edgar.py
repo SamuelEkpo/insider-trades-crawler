@@ -1,9 +1,14 @@
-"""SEC EDGAR client + Form 4 (ownership) XML parser.
+"""SEC EDGAR client + ownership (Forms 3/4/5) XML parser.
 
 Data source: SEC EDGAR public filings only (free, official, no API key).
 Fair access: EDGAR asks for <= 10 requests/second and a declared User-Agent.
 We stay well under that (serialized pacing + a small semaphore) and cache
 aggressively in memory.
+
+Forms 3, 4 and 5 (and their /A amendments) share the same ownership XML
+schema. Form 3 is an *initial* statement of beneficial ownership: it reports
+holdings, typically with no transactions at all — the parser surfaces those
+holdings as holdings, never as invented transactions.
 """
 from __future__ import annotations
 
@@ -23,6 +28,12 @@ ARCHIVES = "https://www.sec.gov/Archives/edgar/data"
 FTS_URL = "https://efts.sec.gov/LATEST/search-index"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+
+# Ownership form family handled by this platform. In EDGAR full-text search
+# the root forms ("3,4,5") already match their "/A" amendments; in the
+# submissions API the form strings are exact, amendments included.
+OWNERSHIP_FORMS = ("3", "3/A", "4", "4/A", "5", "5/A")
+FTS_FORMS = "3,4,5"
 
 # SEC Form 4 transaction codes (official meanings, Regulation S-K / Form 4 instructions).
 CODE_LABELS = {
@@ -78,8 +89,19 @@ def _is_yes(node, tag):
     return raw in ("1", "true", "True")
 
 
+def _ownership_nature(node) -> tuple[str | None, str | None]:
+    """(directOrIndirectOwnership 'D'/'I', natureOfOwnership text) from a
+    transaction or holding element's <ownershipNature> block."""
+    if node is None:
+        return None, None
+    dio = _txt(node, "ownershipNature/directOrIndirectOwnership")
+    nature = _txt(node, "ownershipNature/natureOfOwnership")
+    return (dio.strip().upper() if dio else None), nature
+
+
 def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dict:
-    """Parse one Form 4 ownership XML document into a plain dict."""
+    """Parse one ownership XML document (Form 3, 4 or 5, incl. /A variants)
+    into a plain dict: transactions, holdings, footnotes, identity."""
     root = ET.fromstring(xml_bytes)
 
     issuer = root.find("issuer")
@@ -129,6 +151,7 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
         for ref in txn_el.iter("footnoteId"):
             if ref.get("id"):
                 fn_ids.append(ref.get("id"))
+        dio, nature = _ownership_nature(txn_el)
         transactions.append(
             {
                 "accession": accession,
@@ -152,7 +175,46 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
                 "price": price,
                 "value": value,
                 "owned_after": owned_after,
+                "direct_indirect": dio,       # "D" direct / "I" indirect
+                "indirect_nature": nature,    # e.g. "By spouse" (for I)
                 "footnote_ids": fn_ids,
+                "footnote_texts": [
+                    footnotes[fid] for fid in fn_ids if fid in footnotes
+                ],
+            }
+        )
+
+    holdings = []
+
+    def add_holding(hold_el, table_kind, underlying=None):
+        shares = _num(
+            hold_el, "postTransactionAmounts/sharesOwnedFollowingTransaction"
+        )
+        dio, nature = _ownership_nature(hold_el)
+        fn_ids = []
+        for ref in hold_el.iter("footnoteId"):
+            if ref.get("id"):
+                fn_ids.append(ref.get("id"))
+        holdings.append(
+            {
+                "accession": accession,
+                "filed_date": filed_date,
+                "form": _txt(root, "documentType") or "4",
+                "issuer_name": _txt(issuer, "issuerName"),
+                "issuer_ticker": _txt(issuer, "issuerTradingSymbol"),
+                "issuer_cik": _txt(issuer, "issuerCik"),
+                "insider_name": _txt(owner_id, "rptOwnerName"),
+                "insider_cik": _txt(owner_id, "rptOwnerCik"),
+                "security_title": _txt(hold_el, "securityTitle"),
+                "underlying_title": underlying,
+                "table": table_kind,
+                "shares": shares,
+                "direct_indirect": dio,
+                "indirect_nature": nature,
+                "footnote_ids": fn_ids,
+                "footnote_texts": [
+                    footnotes[fid] for fid in fn_ids if fid in footnotes
+                ],
             }
         )
 
@@ -160,6 +222,8 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
     if nd is not None:
         for txn in nd.findall("nonDerivativeTransaction"):
             add_txn(txn, "nonDerivative")
+        for hold in nd.findall("nonDerivativeHolding"):
+            add_holding(hold, "nonDerivative")
 
     dv = root.find("derivativeTable")
     if dv is not None:
@@ -168,6 +232,11 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
                 txn, "underlyingSecurity/underlyingSecurityTitle"
             )
             add_txn(txn, "derivative", underlying=underlying)
+        for hold in dv.findall("derivativeHolding"):
+            underlying = _txt(
+                hold, "underlyingSecurity/underlyingSecurityTitle"
+            )
+            add_holding(hold, "derivative", underlying=underlying)
 
     return {
         "accession": accession,
@@ -181,6 +250,7 @@ def parse_form4(xml_bytes: bytes, accession: str, filed_date: str | None) -> dic
         "insider_cik": _txt(owner_id, "rptOwnerCik"),
         "insider_role": ", ".join(roles) if roles else "—",
         "transactions": transactions,
+        "holdings": holdings,
         "footnotes": footnotes,
         "source_url": (
             f"{ARCHIVES}/{int(accession.split('-')[0])}/"
@@ -275,7 +345,8 @@ class EdgarClient:
 
     # ---- filings --------------------------------------------------------
     async def fetch_filing(self, accession: str, filed_date: str | None) -> dict | None:
-        """Fetch + parse one Form 4 by accession number. Cached 1h."""
+        """Fetch + parse one ownership filing (Form 3/4/5 incl. /A) by
+        accession number. Cached 1h."""
         key = f"filing:{accession}"
         cached = self._cached(key, 3600)
         if cached is not None:
@@ -291,7 +362,7 @@ class EdgarClient:
         xml_name = None
         for item in items:
             name = item.get("name", "")
-            if name.lower().endswith(".xml") and item.get("type") == "4":
+            if name.lower().endswith(".xml") and item.get("type") in OWNERSHIP_FORMS:
                 xml_name = name
                 break
         if xml_name is None:
@@ -323,8 +394,10 @@ class EdgarClient:
         return parsed
 
     async def latest_form4(self, days: int = 2, max_filings: int = 36) -> list[dict]:
-        """Most recent Form 4 filings market-wide, via EDGAR full-text search
-        index with a forms=4 filter and no text query (returns all matches)."""
+        """Most recent ownership filings (Forms 3/4/5 incl. amendments)
+        market-wide, via EDGAR full-text search with a forms=3,4,5 filter
+        and no text query (returns all matches). Amendments supersede their
+        originals in flatten()/dedupe_amendments()."""
         cache_key = f"latest:{days}:{max_filings}"
         cached = self._cached(cache_key, 180)
         if cached is not None:
@@ -338,7 +411,7 @@ class EdgarClient:
                     "dateRange": "custom",
                     "startdt": day.isoformat(),
                     "enddt": day.isoformat(),
-                    "forms": "4",
+                    "forms": FTS_FORMS,
                     "from": start,
                 }
                 try:
@@ -393,7 +466,8 @@ class EdgarClient:
         return flatten(filings), fetched_at
 
     async def company_form4(self, cik: int, max_filings: int = 15) -> list[dict]:
-        """Recent Form 4 filings for one issuer, via the submissions API."""
+        """Recent ownership filings (Forms 3/4/5 incl. /A) for one issuer,
+        via the submissions API."""
         cache_key = f"company:{cik}:{max_filings}"
         cached = self._cached(cache_key, 300)
         if cached is not None:
@@ -402,7 +476,7 @@ class EdgarClient:
         recent = subs["filings"]["recent"]
         picks = []
         for i, form in enumerate(recent["form"]):
-            if form in ("4", "4/A"):
+            if form in OWNERSHIP_FORMS:
                 picks.append(
                     {
                         "accession": recent["accessionNumber"][i],
@@ -435,9 +509,41 @@ def summarize(transactions: list[dict]) -> dict:
     }
 
 
+def dedupe_amendments(filings: list[dict]) -> list[dict]:
+    """Amendment supersession for a live pull: when a filing and its /A
+    amendment are both present (same issuer + insider + period of report),
+    only the amendment's version counts. With several amendments to the
+    same original, the latest-filed amendment wins. Filings without a
+    period of report cannot be linked and are left untouched."""
+    groups: dict[tuple, list[dict]] = {}
+    passthrough: list[dict] = []
+    for f in filings:
+        period = f.get("period_of_report")
+        if not period:
+            passthrough.append(f)
+            continue
+        key = (
+            f.get("issuer_cik") or f.get("issuer_ticker") or f.get("issuer_name"),
+            f.get("insider_cik") or f.get("insider_name"),
+            period,
+        )
+        groups.setdefault(key, []).append(f)
+    out = list(passthrough)
+    for group in groups.values():
+        amendments = [
+            f for f in group if (f.get("form") or "").endswith("/A")
+        ]
+        if amendments:
+            amendments.sort(key=lambda f: f.get("filed_date") or "")
+            out.append(amendments[-1])
+        else:
+            out.extend(group)
+    return out
+
+
 def flatten(filings: list[dict]) -> list[dict]:
     rows = []
-    for f in filings:
+    for f in dedupe_amendments(filings):
         rows.extend(f["transactions"])
     rows.sort(
         key=lambda t: (t["filed_date"] or "", t["txn_date"] or ""),

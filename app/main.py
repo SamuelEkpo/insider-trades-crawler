@@ -217,9 +217,14 @@ async def company(
 async def filing(accession: str):
     parsed = await edgar.fetch_filing(accession, None)
     if parsed is None:
-        raise HTTPException(status_code=404, detail="Filing not found or not a parseable Form 4")
+        raise HTTPException(status_code=404, detail="Filing not found or not a parseable ownership filing")
     if parsed.get("filed_date") is None:
         parsed = {**parsed, "filed_date": None}
+    # Amendment chain, when the store knows this filing: what it amends,
+    # or the amendment that superseded it.
+    chain = await asyncio.to_thread(store.filing_chain, accession)
+    if chain is not None:
+        parsed = {**parsed, "chain": chain}
     return parsed
 
 
@@ -264,6 +269,11 @@ async def db_company(ticker: str, limit: int = Query(100, ge=1, le=500)):
         if profile is None:
             raise HTTPException(status_code=404, detail="No stored data for this issuer yet")
     profile["summary"] = summarize(profile["transactions"])
+    # Ownership spider: current insider holdings at this issuer, from the
+    # latest effective shares-owned statements.
+    profile["holdings"] = await asyncio.to_thread(
+        store.ownership_current, None, profile["issuer"]["cik"]
+    )
     profile["generated_at"] = datetime.now(timezone.utc).isoformat()
     return profile
 
@@ -275,7 +285,38 @@ def db_insider(key: str, limit: int = Query(100, ge=1, le=500),
     if profile is None:
         raise HTTPException(status_code=404, detail="Insider not found in stored data")
     profile["summary"] = summarize(profile["transactions"])
+    if offset == 0:
+        # Ownership + pattern spiders (first page only — they summarise
+        # the insider's whole stored history, not this page of it).
+        from .intelligence import insider_patterns
+
+        iid = profile["insider"]["id"]
+        profile["holdings"] = store.ownership_current(insider_id=iid)
+        profile["holdings_history"] = store.ownership_history(
+            insider_id=iid, limit=40
+        )
+        profile["patterns"] = insider_patterns(store, iid)
     return profile
+
+
+@app.get("/api/clusters")
+def clusters(limit: int = Query(100, ge=1, le=500)):
+    """Detected insider clusters: 3+ distinct insiders buying the same
+    company on the open market inside a rolling 14-day window."""
+    from .intelligence import CLUSTER_MIN_INSIDERS, CLUSTER_WINDOW_DAYS
+
+    rows = store.clusters_list(limit=limit)
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "detected_at": store.get_state("clusters_detected_at"),
+        "rule": {
+            "min_insiders": CLUSTER_MIN_INSIDERS,
+            "window_days": CLUSTER_WINDOW_DAYS,
+            "code": "P",
+        },
+        "count": len(rows),
+        "clusters": rows,
+    }
 
 
 @app.get("/api/db/insiders")

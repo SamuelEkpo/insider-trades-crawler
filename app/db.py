@@ -211,6 +211,71 @@ class Store:
                 created_at TEXT,
                 seen INTEGER NOT NULL DEFAULT 0
             )""",
+            # IIS: one row per filing (incl. zero-transaction Form 3s), with
+            # the amendment linkage. An amendment SUPERSEDES its original:
+            # status flips to 'superseded' and every aggregate in this file
+            # reads effective rows only.
+            """CREATE TABLE IF NOT EXISTS filings (
+                accession TEXT PRIMARY KEY,
+                form_type TEXT,
+                filed_date TEXT,
+                period_of_report TEXT,
+                issuer_cik TEXT,
+                issuer_ticker TEXT,
+                insider_id INTEGER,
+                is_amendment INTEGER NOT NULL DEFAULT 0,
+                amends_accession TEXT,
+                superseded_by TEXT,
+                status TEXT NOT NULL DEFAULT 'effective',
+                txn_count INTEGER NOT NULL DEFAULT 0,
+                first_seen_at TEXT
+            )""",
+            "CREATE INDEX IF NOT EXISTS filings_link_idx ON filings (issuer_cik, insider_id, period_of_report)",
+            # IIS: explicit holding statements (Form 3 initial holdings and
+            # holding rows on Forms 4/5). Post-transaction amounts on
+            # transaction rows are the other ownership source; the
+            # ownership queries union the two.
+            f"""CREATE TABLE IF NOT EXISTS holdings (
+                id {ident},
+                accession TEXT NOT NULL,
+                h_index INTEGER NOT NULL,
+                filed_date TEXT,
+                form_type TEXT,
+                issuer_cik TEXT,
+                issuer_ticker TEXT,
+                issuer_name TEXT,
+                insider_id INTEGER,
+                insider_name TEXT,
+                security_title TEXT,
+                table_kind TEXT,
+                shares {num},
+                direct_indirect TEXT,
+                indirect_nature TEXT,
+                superseded INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (accession, h_index)
+            )""",
+            "CREATE INDEX IF NOT EXISTS holdings_insider_idx ON holdings (insider_id, filed_date)",
+            "CREATE INDEX IF NOT EXISTS holdings_issuer_idx ON holdings (issuer_cik, filed_date)",
+            # IIS: detected insider clusters (see app/intelligence.py).
+            f"""CREATE TABLE IF NOT EXISTS clusters (
+                id {ident},
+                cluster_key TEXT NOT NULL UNIQUE,
+                issuer_cik TEXT,
+                issuer_ticker TEXT,
+                issuer_name TEXT,
+                window_start TEXT,
+                window_end TEXT,
+                insider_count INTEGER NOT NULL DEFAULT 0,
+                txn_count INTEGER NOT NULL DEFAULT 0,
+                total_value {num},
+                insider_ids TEXT,
+                insider_names TEXT,
+                accessions TEXT,
+                txn_ids TEXT,
+                detected_at TEXT,
+                alerted INTEGER NOT NULL DEFAULT 0
+            )""",
+            "CREATE INDEX IF NOT EXISTS clusters_end_idx ON clusters (window_end)",
         ]
         with self._lock:
             self._ensure_conn()
@@ -221,6 +286,33 @@ class Store:
             except Exception:
                 self._conn.rollback()
                 raise
+            self._migrate_columns()
+
+    def _migrate_columns(self):
+        """Add IIS columns to the transactions table on stores created
+        before they existed. Idempotent on both dialects."""
+        cols = [
+            ("form_type", "TEXT"),
+            ("period_of_report", "TEXT"),
+            ("superseded", "INTEGER NOT NULL DEFAULT 0"),
+            ("direct_indirect", "TEXT"),
+            ("footnote_texts", "TEXT"),
+        ]
+        for name, decl in cols:
+            try:
+                if self.dialect == "pg":
+                    self._exec(
+                        f"ALTER TABLE transactions ADD COLUMN IF NOT EXISTS {name} {decl}"
+                    )
+                else:
+                    self._exec(f"ALTER TABLE transactions ADD COLUMN {name} {decl}")
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()  # sqlite: column already exists
+        self._exec(
+            "CREATE INDEX IF NOT EXISTS txn_superseded_idx ON transactions (superseded)"
+        )
+        self._conn.commit()
 
     # ---- state ------------------------------------------------------------
     def get_state(self, key: str) -> str | None:
@@ -279,22 +371,145 @@ class Store:
     # ---- ingestion writes ---------------------------------------------------
     def has_filing(self, accession: str) -> bool:
         row = self._one(
+            "SELECT 1 AS x FROM filings WHERE accession = ? LIMIT 1", (accession,)
+        )
+        if row is not None:
+            return True
+        row = self._one(
             "SELECT 1 AS x FROM transactions WHERE accession = ? LIMIT 1", (accession,)
         )
         return row is not None
 
     def known_accessions(self) -> set[str]:
-        rows = self._all("SELECT DISTINCT accession FROM transactions")
+        rows = self._all(
+            "SELECT accession FROM filings "
+            "UNION SELECT DISTINCT accession FROM transactions"
+        )
         return {r["accession"] for r in rows}
 
+    # ---- filing records + amendment supersession -------------------------
+    def _record_filing_locked(self, parsed: dict, insider_id, txn_count: int):
+        """Insert/refresh the filings-table row for a parsed filing.
+        Caller holds the lock and commits."""
+        form = parsed.get("form") or "4"
+        self._exec(
+            """INSERT INTO filings (
+                 accession, form_type, filed_date, period_of_report,
+                 issuer_cik, issuer_ticker, insider_id, is_amendment,
+                 status, txn_count, first_seen_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'effective', ?, ?)
+               ON CONFLICT (accession) DO UPDATE SET
+                 form_type = COALESCE(excluded.form_type, filings.form_type),
+                 period_of_report = COALESCE(excluded.period_of_report, filings.period_of_report),
+                 insider_id = COALESCE(excluded.insider_id, filings.insider_id),
+                 issuer_cik = COALESCE(excluded.issuer_cik, filings.issuer_cik),
+                 issuer_ticker = COALESCE(excluded.issuer_ticker, filings.issuer_ticker)""",
+            (
+                parsed.get("accession"), form, parsed.get("filed_date"),
+                parsed.get("period_of_report"), _cik(parsed.get("issuer_cik")),
+                parsed.get("issuer_ticker"), insider_id,
+                1 if form.endswith("/A") else 0, txn_count, _now(),
+            ),
+        )
+
+    def _group_counterparts_locked(self, parsed: dict, insider_id) -> list[dict]:
+        """All OTHER effective stored filings in this filing's amendment
+        group (same issuer + insider + period of report — the linkage
+        EDGAR's ownership forms carry). Empty when the filing cannot be
+        linked (no period of report / no issuer CIK / unknown insider)."""
+        period = parsed.get("period_of_report")
+        issuer_cik = _cik(parsed.get("issuer_cik"))
+        if not period or not issuer_cik or insider_id is None:
+            return []
+        return self._all(
+            """SELECT accession, is_amendment, filed_date FROM filings
+               WHERE issuer_cik = ? AND insider_id = ?
+                 AND period_of_report = ? AND status = 'effective'
+                 AND accession != ?
+               ORDER BY filed_date DESC""",
+            (issuer_cik, insider_id, period, parsed.get("accession")),
+        )
+
+    def _supersede_locked(self, amendment_accession: str, original_accession: str):
+        """Mark the original filing (and all its rows) superseded by the
+        amendment. Caller holds the lock and commits."""
+        self._exec(
+            "UPDATE filings SET status = 'superseded', superseded_by = ? "
+            "WHERE accession = ?",
+            (amendment_accession, original_accession),
+        )
+        self._exec(
+            "UPDATE filings SET amends_accession = ? WHERE accession = ?",
+            (original_accession, amendment_accession),
+        )
+        self._exec(
+            "UPDATE transactions SET superseded = 1 WHERE accession = ?",
+            (original_accession,),
+        )
+        self._exec(
+            "UPDATE holdings SET superseded = 1 WHERE accession = ?",
+            (original_accession,),
+        )
+
+    def apply_supersession(self, amendment: dict, original: dict) -> bool:
+        """Record an amendment→original link between two parsed filings
+        (used by the reconciliation pass over pre-IIS stored data, where
+        the link is confirmed against EDGAR before this is called)."""
+        with self._lock:
+            self._ensure_conn()
+            try:
+                for parsed in (original, amendment):
+                    iid = self._insider_id(
+                        parsed.get("insider_cik"), parsed.get("insider_name")
+                    )
+                    self._record_filing_locked(
+                        parsed, iid, len(parsed.get("transactions") or [])
+                    )
+                self._supersede_locked(
+                    amendment["accession"], original["accession"]
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return True
+
+    def filing_chain(self, accession: str) -> dict | None:
+        """Amendment chain for one filing: what it amends / what amended it."""
+        row = self._one(
+            "SELECT * FROM filings WHERE accession = ?", (accession,)
+        )
+        if row is None:
+            return None
+        return {
+            "accession": accession,
+            "form": row["form_type"],
+            "status": row["status"],
+            "is_amendment": bool(row["is_amendment"]),
+            "amends": row["amends_accession"],
+            "amended_by": row["superseded_by"],
+        }
+
     def insert_filing(self, parsed: dict) -> int:
-        """Store one parsed Form 4. Returns the number of NEW transactions
-        inserted (0 when the filing was already stored). New transactions
-        that match the watchlist generate alert rows."""
+        """Store one parsed ownership filing (Form 3/4/5 incl. /A variants).
+        Returns the number of NEW transactions inserted (0 when the filing
+        was already stored).
+
+        Every filing gets a filings-table record — including Form 3s, which
+        carry holdings but usually no transactions — so zero-transaction
+        filings are never re-fetched forever. An amendment supersedes its
+        original on arrival (and an original that arrives after its
+        amendment is stored already-superseded); superseded rows are
+        excluded from every aggregate. New effective transactions that
+        match the watchlist generate alert rows."""
+        import json as _json
+
         txns = parsed.get("transactions") or []
-        if not txns:
-            return 0
+        holds = parsed.get("holdings") or []
+        form = parsed.get("form") or "4"
+        is_amendment = form.endswith("/A")
         new_ids: list[int] = []
+        superseded_on_arrival = False
         with self._lock:
             self._ensure_conn()
             try:
@@ -306,6 +521,7 @@ class Store:
                 insider_id = self._insider_id(
                     parsed.get("insider_cik"), parsed.get("insider_name")
                 )
+                self._record_filing_locked(parsed, insider_id, len(txns))
                 for idx, t in enumerate(txns):
                     cur = self._exec(
                         """INSERT INTO transactions (
@@ -314,8 +530,10 @@ class Store:
                              insider_id, insider_name, insider_role, officer_title,
                              is_officer, is_csuite, code, code_label, table_kind,
                              security_title, acquired_disposed,
-                             shares, price, value, owned_after)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                             shares, price, value, owned_after,
+                             form_type, period_of_report, direct_indirect,
+                             footnote_texts)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                            ON CONFLICT (accession, txn_index) DO NOTHING
                            RETURNING id""",
                         (
@@ -329,16 +547,55 @@ class Store:
                             t.get("security_title"), t.get("acquired_disposed"),
                             t.get("shares"), t.get("price"), t.get("value"),
                             t.get("owned_after"),
+                            t.get("form") or form, parsed.get("period_of_report"),
+                            t.get("direct_indirect"),
+                            _json.dumps(t.get("footnote_texts") or []),
                         ),
                     )
                     row = cur.fetchone()
                     if row is not None:
                         new_ids.append(row[0])
+                for hidx, h in enumerate(holds):
+                    self._exec(
+                        """INSERT INTO holdings (
+                             accession, h_index, filed_date, form_type,
+                             issuer_cik, issuer_ticker, issuer_name,
+                             insider_id, insider_name, security_title,
+                             table_kind, shares, direct_indirect,
+                             indirect_nature)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                           ON CONFLICT (accession, h_index) DO NOTHING""",
+                        (
+                            h["accession"], hidx, h.get("filed_date"),
+                            h.get("form") or form, _cik(h.get("issuer_cik")),
+                            h.get("issuer_ticker"), h.get("issuer_name"),
+                            insider_id, h.get("insider_name"),
+                            h.get("security_title"), h.get("table"),
+                            h.get("shares"), h.get("direct_indirect"),
+                            h.get("indirect_nature"),
+                        ),
+                    )
+                # Amendment supersession, both arrival orders: an arriving
+                # amendment supersedes every other effective version in its
+                # group (original and any earlier amendment); an arriving
+                # original is itself superseded when an amendment of it is
+                # already stored.
+                counterparts = self._group_counterparts_locked(parsed, insider_id)
+                if is_amendment:
+                    for cp in counterparts:
+                        self._supersede_locked(parsed["accession"], cp["accession"])
+                else:
+                    amendments = [cp for cp in counterparts if cp["is_amendment"]]
+                    if amendments:
+                        self._supersede_locked(
+                            amendments[0]["accession"], parsed["accession"]
+                        )
+                        superseded_on_arrival = True
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
-        if new_ids:
+        if new_ids and not superseded_on_arrival:
             self._generate_alerts(new_ids)
         return len(new_ids)
 
@@ -387,12 +644,14 @@ class Store:
     # ---- row shaping ---------------------------------------------------------
     @staticmethod
     def _shape(r: dict) -> dict:
+        form = r.get("form_type") or "4"
         return {
             "id": r["id"],
             "accession": r["accession"],
             "filed_date": r["filed_date"],
             "txn_date": r["txn_date"],
-            "form": "4",
+            "form": form,
+            "is_amendment": form.endswith("/A"),
             "issuer_name": r["issuer_name"],
             "issuer_ticker": r["issuer_ticker"],
             "issuer_cik": r["issuer_cik"],
@@ -407,6 +666,7 @@ class Store:
             "code": r["code"],
             "code_label": r["code_label"] or CODE_LABELS.get(r["code"], "Other"),
             "acquired_disposed": r["acquired_disposed"],
+            "direct_indirect": r.get("direct_indirect"),
             "shares": r["shares"],
             "price": r["price"],
             "value": r["value"],
@@ -417,7 +677,8 @@ class Store:
         "id, accession, filed_date, txn_date, issuer_cik, issuer_ticker, "
         "issuer_name, insider_id, insider_name, insider_role, officer_title, "
         "is_csuite, code, code_label, table_kind, security_title, "
-        "acquired_disposed, shares, price, value, owned_after"
+        "acquired_disposed, shares, price, value, owned_after, "
+        "form_type, direct_indirect"
     )
 
     # ---- company / insider profiles -------------------------------------------
@@ -433,14 +694,14 @@ class Store:
         t = iss["ticker"]
         totals = self._all(
             """SELECT code, COUNT(*) AS n, COALESCE(SUM(value), 0) AS v
-               FROM transactions WHERE issuer_ticker = ? GROUP BY code""",
+               FROM transactions WHERE issuer_ticker = ? AND superseded = 0 GROUP BY code""",
             (t,),
         )
         meta = self._one(
             """SELECT COUNT(*) AS txns, COUNT(DISTINCT insider_id) AS insiders,
                       MIN(filed_date) AS first_filed, MAX(filed_date) AS last_filed,
                       COALESCE(SUM(value), 0) AS total_value
-               FROM transactions WHERE issuer_ticker = ?""",
+               FROM transactions WHERE issuer_ticker = ? AND superseded = 0""",
             (t,),
         )
         monthly = self._all(
@@ -448,7 +709,7 @@ class Store:
                       COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
                       COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value
                FROM transactions
-               WHERE issuer_ticker = ? AND txn_date IS NOT NULL
+               WHERE issuer_ticker = ? AND superseded = 0 AND txn_date IS NOT NULL
                GROUP BY month ORDER BY month""",
             (t,),
         )
@@ -457,7 +718,7 @@ class Store:
                       COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
                       COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value,
                       MAX(filed_date) AS last_filed
-               FROM transactions WHERE issuer_ticker = ?
+               FROM transactions WHERE issuer_ticker = ? AND superseded = 0
                GROUP BY insider_id, insider_name, insider_role
                ORDER BY n DESC LIMIT 10""",
             (t,),
@@ -466,7 +727,7 @@ class Store:
             r["slug"] = _slug(r["insider_name"])
         recent = self._all(
             f"""SELECT {self._TXN_COLS} FROM transactions
-                WHERE issuer_ticker = ?
+                WHERE issuer_ticker = ? AND superseded = 0
                 ORDER BY filed_date DESC, txn_date DESC LIMIT ?""",
             (t, limit),
         )
@@ -499,19 +760,19 @@ class Store:
         iid = ins["id"]
         totals = self._all(
             """SELECT code, COUNT(*) AS n, COALESCE(SUM(value), 0) AS v
-               FROM transactions WHERE insider_id = ? GROUP BY code""",
+               FROM transactions WHERE insider_id = ? AND superseded = 0 GROUP BY code""",
             (iid,),
         )
         meta = self._one(
             """SELECT COUNT(*) AS txns, COUNT(DISTINCT issuer_ticker) AS companies,
                       MIN(filed_date) AS first_filed, MAX(filed_date) AS last_filed,
                       COALESCE(SUM(value), 0) AS total_value
-               FROM transactions WHERE insider_id = ?""",
+               FROM transactions WHERE insider_id = ? AND superseded = 0""",
             (iid,),
         )
         roles = self._all(
             """SELECT DISTINCT insider_role, officer_title FROM transactions
-               WHERE insider_id = ?""",
+               WHERE insider_id = ? AND superseded = 0""",
             (iid,),
         )
         companies = self._all(
@@ -519,13 +780,13 @@ class Store:
                       COALESCE(SUM(CASE WHEN code = 'P' THEN value END), 0) AS buy_value,
                       COALESCE(SUM(CASE WHEN code = 'S' THEN value END), 0) AS sell_value,
                       MAX(filed_date) AS last_filed
-               FROM transactions WHERE insider_id = ?
+               FROM transactions WHERE insider_id = ? AND superseded = 0
                GROUP BY issuer_ticker, issuer_name ORDER BY n DESC""",
             (iid,),
         )
         history = self._all(
             f"""SELECT {self._TXN_COLS} FROM transactions
-                WHERE insider_id = ?
+                WHERE insider_id = ? AND superseded = 0
                 ORDER BY filed_date DESC, txn_date DESC LIMIT ? OFFSET ?""",
             (iid, limit, offset),
         )
@@ -545,7 +806,7 @@ class Store:
     def search_insiders(self, q: str, limit: int = 12) -> list[dict]:
         rows = self._all(
             """SELECT i.id, i.cik, i.name,
-                      (SELECT COUNT(*) FROM transactions t WHERE t.insider_id = i.id) AS txns
+                      (SELECT COUNT(*) FROM transactions t WHERE t.insider_id = i.id AND t.superseded = 0) AS txns
                FROM insiders i
                WHERE LOWER(i.name) LIKE LOWER(?)
                ORDER BY txns DESC LIMIT ?""",
@@ -559,7 +820,7 @@ class Store:
     def screen(self, codes=None, min_value=None, csuite_only=False,
                officers_only=False, date_from=None, date_to=None, q=None,
                sector=None, limit: int = 300) -> list[dict]:
-        where, params = [], []
+        where, params = ["t.superseded = 0"], []
         if codes:
             where.append("t.code IN (%s)" % ",".join("?" * len(codes)))
             params.extend(codes)
@@ -619,6 +880,7 @@ class Store:
             f"""SELECT a.id AS alert_id, a.seen AS alert_seen, a.created_at AS alert_at,
                        {', '.join('t.' + c.strip() for c in self._TXN_COLS.split(','))}
                 FROM alerts a JOIN transactions t ON t.id = a.txn_id
+                WHERE t.superseded = 0
                 ORDER BY a.seen ASC, t.filed_date DESC, a.id DESC LIMIT ?""",
             (limit,),
         )
@@ -639,6 +901,170 @@ class Store:
         cur = self._write("UPDATE alerts SET seen = 1 WHERE seen = 0")
         return cur.rowcount or 0
 
+    # ---- ownership spider -------------------------------------------------
+    def _ownership_events(self, insider_id=None, issuer_cik=None) -> list[dict]:
+        """Every effective statement of 'shares owned following' for an
+        insider/issuer: post-transaction amounts on transaction rows plus
+        explicit holding rows (Form 3 initial holdings, holding rows on
+        Forms 4/5). Sorted oldest → newest; within one filing, holding
+        rows sort after its transactions. Rows that report no amount are
+        not statements and are excluded — gaps stay gaps, never estimates."""
+        clauses, params = [], []
+        if insider_id is not None:
+            clauses.append("insider_id = ?")
+            params.append(insider_id)
+        if issuer_cik is not None:
+            clauses.append("issuer_cik = ?")
+            params.append(_cik(issuer_cik))
+        txns = self._all(
+            f"""SELECT accession, filed_date, form_type, insider_id, insider_name,
+                       issuer_cik, issuer_ticker, issuer_name, security_title,
+                       table_kind, owned_after AS shares, direct_indirect,
+                       NULL AS indirect_nature, 'transaction' AS source, id AS seq
+                FROM transactions
+                WHERE owned_after IS NOT NULL AND superseded = 0
+                {"AND " + " AND ".join(clauses) if clauses else ""}""",
+            tuple(params),
+        )
+        holds = self._all(
+            f"""SELECT accession, filed_date, form_type, insider_id, insider_name,
+                       issuer_cik, issuer_ticker, issuer_name, security_title,
+                       table_kind, shares, direct_indirect, indirect_nature,
+                       'holding' AS source, id AS seq
+                FROM holdings
+                WHERE shares IS NOT NULL AND superseded = 0
+                {"AND " + " AND ".join(clauses) if clauses else ""}""",
+            tuple(params),
+        )
+        events = txns + holds
+        events.sort(
+            key=lambda e: (
+                e["filed_date"] or "",
+                e["accession"] or "",
+                0 if e["source"] == "transaction" else 1,
+                e["seq"] or 0,
+            )
+        )
+        return events
+
+    def ownership_current(self, insider_id=None, issuer_cik=None) -> list[dict]:
+        """Current shares held per (insider, issuer, security, table,
+        direct/indirect): the LATEST effective statement in each group.
+        Direct and indirect holdings are separate pools and are never
+        merged; an unreported D/I stays its own 'not reported' group."""
+        latest: dict[tuple, dict] = {}
+        for e in self._ownership_events(insider_id, issuer_cik):
+            key = (
+                e["insider_id"], e["issuer_cik"], e["security_title"],
+                e["table_kind"], e["direct_indirect"] or "",
+            )
+            latest[key] = e
+        out = []
+        for e in latest.values():
+            out.append(
+                {
+                    "insider_id": e["insider_id"],
+                    "insider_name": e["insider_name"],
+                    "issuer_cik": e["issuer_cik"],
+                    "issuer_ticker": e["issuer_ticker"],
+                    "issuer_name": e["issuer_name"],
+                    "security_title": e["security_title"],
+                    "table": e["table_kind"],
+                    "shares": e["shares"],
+                    "direct_indirect": e["direct_indirect"],
+                    "indirect_nature": e["indirect_nature"],
+                    "as_of_filed": e["filed_date"],
+                    "form": e["form_type"],
+                    "accession": e["accession"],
+                    "source": e["source"],
+                }
+            )
+        out.sort(
+            key=lambda r: (
+                r["issuer_ticker"] or "", r["insider_name"] or "",
+                -(r["shares"] or 0),
+            )
+        )
+        return out
+
+    def ownership_history(self, insider_id=None, issuer_cik=None,
+                          limit: int = 120) -> list[dict]:
+        """Holdings change history, newest first: every effective
+        shares-owned statement in order."""
+        events = self._ownership_events(insider_id, issuer_cik)
+        out = []
+        for e in reversed(events[-limit:]):
+            out.append(
+                {
+                    "filed_date": e["filed_date"],
+                    "form": e["form_type"],
+                    "accession": e["accession"],
+                    "insider_id": e["insider_id"],
+                    "insider_name": e["insider_name"],
+                    "issuer_ticker": e["issuer_ticker"],
+                    "issuer_name": e["issuer_name"],
+                    "security_title": e["security_title"],
+                    "table": e["table_kind"],
+                    "shares": e["shares"],
+                    "direct_indirect": e["direct_indirect"],
+                    "indirect_nature": e["indirect_nature"],
+                    "source": e["source"],
+                }
+            )
+        return out
+
+    # ---- clusters -----------------------------------------------------------
+    def upsert_cluster(self, c: dict):
+        import json as _json
+
+        self._write(
+            """INSERT INTO clusters (
+                 cluster_key, issuer_cik, issuer_ticker, issuer_name,
+                 window_start, window_end, insider_count, txn_count,
+                 total_value, insider_ids, insider_names, accessions,
+                 txn_ids, detected_at, alerted)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+               ON CONFLICT (cluster_key) DO UPDATE SET
+                 window_end = excluded.window_end,
+                 insider_count = excluded.insider_count,
+                 txn_count = excluded.txn_count,
+                 total_value = excluded.total_value,
+                 insider_names = excluded.insider_names,
+                 accessions = excluded.accessions,
+                 txn_ids = excluded.txn_ids""",
+            (
+                c["cluster_key"], c.get("issuer_cik"), c.get("issuer_ticker"),
+                c.get("issuer_name"), c["window_start"], c["window_end"],
+                c["insider_count"], c["txn_count"], c["total_value"],
+                _json.dumps(c["insider_ids"]), _json.dumps(c["insider_names"]),
+                _json.dumps(c["accessions"]), _json.dumps(c["txn_ids"]),
+                _now(),
+            ),
+        )
+
+    def mark_cluster_alerted(self, cluster_key: str):
+        self._write(
+            "UPDATE clusters SET alerted = 1 WHERE cluster_key = ?",
+            (cluster_key,),
+        )
+
+    def clusters_list(self, limit: int = 100) -> list[dict]:
+        import json as _json
+
+        rows = self._all(
+            "SELECT * FROM clusters ORDER BY window_end DESC, total_value DESC "
+            "LIMIT ?",
+            (limit,),
+        )
+        for r in rows:
+            for f in ("insider_ids", "insider_names", "accessions", "txn_ids"):
+                try:
+                    r[f] = _json.loads(r[f] or "[]")
+                except (ValueError, TypeError):
+                    r[f] = []
+            r["alerted"] = bool(r["alerted"])
+        return rows
+
     # ---- stats ----------------------------------------------------------------
     def stats(self) -> dict:
         def count(table):
@@ -648,14 +1074,32 @@ class Store:
         last = self._one(
             "SELECT MAX(filed_date) AS d FROM transactions"
         )
+        eff = self._one(
+            "SELECT COUNT(*) AS n FROM transactions WHERE superseded = 0"
+        )
+        sup = self._one(
+            "SELECT COUNT(*) AS n FROM transactions WHERE superseded = 1"
+        )
+        by_form = {
+            r["form_type"] or "unknown": r["n"]
+            for r in self._all(
+                "SELECT form_type, COUNT(*) AS n FROM filings GROUP BY form_type"
+            )
+        }
         return {
             "dialect": self.dialect,
             "issuers": count("issuers"),
             "insiders": count("insiders"),
             "transactions": count("transactions"),
+            "transactions_effective": eff["n"] if eff else 0,
+            "transactions_superseded": sup["n"] if sup else 0,
             "filings": self._one(
                 "SELECT COUNT(DISTINCT accession) AS n FROM transactions"
             )["n"],
+            "filings_recorded": count("filings"),
+            "filings_by_form": by_form,
+            "holdings_rows": count("holdings"),
+            "clusters": count("clusters"),
             "watchlist": count("watchlist"),
             "alerts_unseen": self.unseen_alert_count(),
             "max_filed_date": last["d"] if last else None,
@@ -663,4 +1107,11 @@ class Store:
             "last_ingest_at": self.get_state("last_ingest_at"),
             "last_ingest_new": self.get_state("last_ingest_new"),
             "ingest_status": self.get_state("ingest_status"),
+            "amend_candidates": self.get_state("amend_candidates"),
+            "amend_pairs_fixed": self.get_state("amend_pairs_fixed"),
+            "amend_reconciled_at": self.get_state("amend_reconciled_at"),
+            "deepen_cursor_day": self.get_state("deepen_cursor_day"),
+            "deepen_added_filings": self.get_state("deepen_added_filings"),
+            "deepen_done": self.get_state("deepen_done"),
+            "clusters_detected_at": self.get_state("clusters_detected_at"),
         }
