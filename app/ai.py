@@ -21,6 +21,16 @@ OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-oss-120b:free")
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+# Tried in order when the configured model 404s (retired/renamed by Google).
+GEMINI_FALLBACK_MODELS = [
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3-flash",
+    "gemini-2.0-flash-001",
+    "gemini-2.5-pro",
+]
+_gemini_working_model: str | None = None
 
 SYSTEM = (
     "You answer questions about a single SEC Form 4 insider-trading filing. "
@@ -97,21 +107,43 @@ async def ask(parsed: dict, question: str) -> dict:
             )
         answer = resp.json()["choices"][0]["message"]["content"]
     else:
+        # Google retires/renames Flash models regularly and a retired name
+        # 404s for newer keys, so walk a fallback chain on 404 and cache
+        # whichever model answers. GEMINI_MODEL (if set) is tried first.
+        candidates = [prov["model"]] + [
+            m for m in GEMINI_FALLBACK_MODELS if m != prov["model"]
+        ]
+        if _gemini_working_model in candidates:
+            candidates.remove(_gemini_working_model)
+            candidates.insert(0, _gemini_working_model)
+        last_error = None
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
-            resp = await client.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{prov['model']}:generateContent",
-                headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"},
-                json={
-                    "systemInstruction": {"parts": [{"text": SYSTEM}]},
-                    "contents": [{"parts": [{"text": prompt}]}],
-                },
-            )
-        if resp.status_code != 200:
-            raise RuntimeError(
-                f"Gemini returned HTTP {resp.status_code} for model {prov['model']}"
-            )
-        parts = resp.json()["candidates"][0]["content"]["parts"]
-        answer = "".join(p.get("text", "") for p in parts)
+            for model in candidates:
+                resp = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"},
+                    json={
+                        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+                        "contents": [{"parts": [{"text": prompt}]}],
+                    },
+                )
+                if resp.status_code == 200:
+                    parts = resp.json()["candidates"][0]["content"]["parts"]
+                    answer = "".join(p.get("text", "") for p in parts)
+                    globals()["_gemini_working_model"] = model
+                    return {
+                        "configured": True,
+                        "provider": prov["name"],
+                        "model": model,
+                        "answer": (answer or "").strip(),
+                    }
+                last_error = (
+                    f"Gemini returned HTTP {resp.status_code} for model {model}: "
+                    f"{resp.text[:200]}"
+                )
+                if resp.status_code != 404:
+                    break
+        raise RuntimeError(last_error or "Gemini request failed")
     return {
         "configured": True,
         "provider": prov["name"],
