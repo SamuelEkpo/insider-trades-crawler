@@ -25,10 +25,11 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
 # or is capacity-limited. Google's own 404 body (2026-12-10) directs new
 # keys to gemini-3.8-flash; 2.x names are retired for new users.
 GEMINI_FALLBACK_MODELS = [
-    "gemini-3.8-flash",
+    # Alias first: it fails fast (503) under load, while the pinned model
+    # queues. 3.7 is the previous Flash generation.
     "gemini-flash-latest",
-    "gemini-3.8-flash-lite",
-    "gemini-3-flash",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
 ]
 _gemini_working_model: str | None = None
 
@@ -110,14 +111,17 @@ async def ask(parsed: dict, question: str) -> dict:
         # Google retires/renames Flash models regularly and a retired name
         # 404s for newer keys, so walk a fallback chain on 404 and cache
         # whichever model answers. GEMINI_MODEL (if set) is tried first.
-        candidates = [prov["model"]] + [
-            m for m in GEMINI_FALLBACK_MODELS if m != prov["model"]
-        ]
+        if os.environ.get("GEMINI_MODEL"):
+            candidates = [prov["model"]] + [
+                m for m in GEMINI_FALLBACK_MODELS if m != prov["model"]
+            ]
+        else:
+            candidates = list(GEMINI_FALLBACK_MODELS)
         if _gemini_working_model in candidates:
             candidates.remove(_gemini_working_model)
             candidates.insert(0, _gemini_working_model)
         attempts: list[str] = []
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(100.0)) as client:
             for model in candidates:
                 try:
                     resp = await client.post(
