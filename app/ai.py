@@ -20,15 +20,15 @@ import httpx
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-oss-120b:free")
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-# Tried in order when the configured model 404s (retired/renamed by Google).
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+# Tried in order when the configured model 404s (retired/renamed by Google)
+# or is capacity-limited. Google's own 404 body (2026-12-10) directs new
+# keys to gemini-3.8-flash; 2.x names are retired for new users.
 GEMINI_FALLBACK_MODELS = [
+    "gemini-3.8-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.8-flash-lite",
     "gemini-3-flash",
-    "gemini-2.0-flash-001",
-    "gemini-2.5-pro",
 ]
 _gemini_working_model: str | None = None
 
