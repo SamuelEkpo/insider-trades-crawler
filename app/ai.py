@@ -116,7 +116,7 @@ async def ask(parsed: dict, question: str) -> dict:
         if _gemini_working_model in candidates:
             candidates.remove(_gemini_working_model)
             candidates.insert(0, _gemini_working_model)
-        last_error = None
+        attempts: list[str] = []
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0)) as client:
             for model in candidates:
                 try:
@@ -126,12 +126,19 @@ async def ask(parsed: dict, question: str) -> dict:
                         json={
                             "systemInstruction": {"parts": [{"text": SYSTEM}]},
                             "contents": [{"parts": [{"text": prompt}]}],
+                            # Filing Q&A needs speed, not deep reasoning:
+                            # low thinking avoids free-tier timeouts.
+                            "generationConfig": {
+                                "temperature": 0.2,
+                                "maxOutputTokens": 1024,
+                                "thinkingConfig": {"thinkingLevel": "low"},
+                            },
                         },
                     )
                 except httpx.TransportError as exc:
                     # Timeouts carry an empty message; name the type so the
                     # failure is diagnosable, then try the next model.
-                    last_error = f"Gemini request for model {model} failed: {type(exc).__name__}"
+                    attempts.append(f"{model}: {type(exc).__name__}")
                     continue
                 if resp.status_code == 200:
                     parts = resp.json()["candidates"][0]["content"]["parts"]
@@ -143,16 +150,15 @@ async def ask(parsed: dict, question: str) -> dict:
                         "model": model,
                         "answer": (answer or "").strip(),
                     }
-                last_error = (
-                    f"Gemini returned HTTP {resp.status_code} for model {model}: "
-                    f"{resp.text[:200]}"
+                attempts.append(
+                    f"{model}: HTTP {resp.status_code} {resp.text[:160]}"
                 )
                 # 404 = retired name; 429/500/503 = capacity — either way
                 # the next model in the chain may answer. Auth/config
                 # errors (400/401/403) would fail identically, so stop.
                 if resp.status_code not in (404, 429, 500, 503):
                     break
-        raise RuntimeError(last_error or "Gemini request failed")
+        raise RuntimeError("Gemini chain exhausted — " + " | ".join(attempts))
     return {
         "configured": True,
         "provider": prov["name"],
