@@ -192,6 +192,36 @@
   #webtip b{color:#fff}
   #webempty{padding:26px 16px;text-align:center}
 
+  /* ── form badges + amendment label ──────────────────────── */
+  .fmbadge{display:inline-block;border:1px solid #555;color:#bbb;padding:0 4px;font-size:10px;font-weight:700;margin-right:5px;vertical-align:1px}
+  .fmbadge.amd{border-color:rgba(255,176,0,.6);color:var(--amber)}
+  .amended{display:inline-block;background:rgba(255,176,0,.16);color:var(--amber);border:1px solid rgba(255,176,0,.55);padding:0 4px;font-size:9.5px;font-weight:700;letter-spacing:.6px;margin-left:5px;vertical-align:1px}
+
+  /* ── roaming spider (crawls the interface along relationships) ── */
+  #roamTrail{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:39}
+  #roamTrail line{stroke:rgba(255,176,0,.5);stroke-width:1}
+  #roamSpider{position:fixed;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;z-index:40;pointer-events:none;display:none}
+  #roamSpider .legs{transform-origin:15px 15px;animation:legwig .28s ease-in-out infinite alternate}
+  @keyframes legwig{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+  tbody tr.spider-hit td{background:rgba(255,176,0,.17)!important}
+  tbody tr.spider-hit{transition:none}
+  .roambtn{background:#8a8a8a;color:#0a0a0a;border:none;font-family:inherit;font-weight:700;font-size:11px;padding:3px 10px;cursor:pointer;letter-spacing:.4px}
+  .roambtn:hover{background:#b5b5b5}
+  .roambtn.on{background:var(--amber)}
+  /* ── clusters view ──────────────────────────────────────── */
+  .clusterrow{padding:8px 12px;border-bottom:1px solid var(--line2);font-size:11.5px;line-height:1.7}
+  .clusterrow:hover{background:#101010}
+  .clusterrow .chead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .clusterrow .cval{color:#fff;font-weight:700}
+  .clusterrow .cins{color:var(--dim)}
+  .clusterrow .cins b{color:var(--text);font-weight:600;cursor:pointer}
+  .clusterrow .cins b:hover{color:var(--amber);text-decoration:underline}
+  /* ── pattern flags ──────────────────────────────────────── */
+  .flagrow{padding:7px 12px;border-bottom:1px solid var(--line2);font-size:11.5px;line-height:1.6}
+  .flagrow .fl{color:var(--amber);font-weight:700;letter-spacing:.3px}
+  .flagrow .fe{color:var(--dim)}
+  .flagrow .fe b{color:var(--text)}
+
   /* ── filing detail modal ────────────────────────────────── */
   #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:50;padding:24px 12px;overflow-y:auto}
   #modal .box{background:#0a0a0a;border:1px solid #444;border-top:2px solid var(--amber);max-width:920px;margin:0 auto;padding:14px 16px}
@@ -233,7 +263,7 @@
 <div class="topbar">
   <div class="logo">STERLING<span>TRADE</span> <span class="thin">BOT</span></div>
   <nav class="viewnav" id="viewnav">
-    <a data-view="home" class="on">TERMINAL</a><a data-view="screen">SCREEN</a><a data-view="watchlist">WATCHLIST</a><a data-view="alerts" id="navAlerts">ALERTS<span class="cnt" id="alertCnt" style="display:none">0</span></a>
+    <a data-view="home" class="on">TERMINAL</a><a data-view="screen">SCREEN</a><a data-view="clusters">CLUSTERS<span class="cnt" id="clusterCnt" style="display:none">0</span></a><a data-view="watchlist">WATCHLIST</a><a data-view="alerts" id="navAlerts">ALERTS<span class="cnt" id="alertCnt" style="display:none">0</span></a>
   </nav>
   <div class="clock"><span class="dot"></span>EDGAR <b>LIVE</b> · <span id="clock">—</span></div>
 </div>
@@ -291,6 +321,7 @@
       <div class="webtoggle">
         <button id="btnTable" class="on">TABLE</button><button id="btnWeb">SPIDER WEB</button>
       </div>
+      <button id="btnRoam" class="roambtn on" title="The roaming spider crawls the terminal along insider–company relationships">ROAMING SPIDER: ON</button>
       <span class="webmeta" id="webmeta">THE WEB IS SPUN FROM THIS CRAWLER'S LIVE FILINGS — INSIDERS × COMPANIES × TRADES</span>
     </div>
     <div id="webwrap">
@@ -309,7 +340,7 @@
     </div>
 
     <footer>
-      <div>Data: <b>SEC EDGAR</b> public filings (Form 4 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only.</div>
+      <div>Data: <b>SEC EDGAR</b> public filings (Forms 3/4/5 ownership reports), fetched live. Figures are shown exactly as reported by insiders on the form; “Value” is shares × price per share as reported, computed for non-derivative trades only. Amended filings supersede their originals everywhere on this terminal.</div>
       <div class="advice">NOT FINANCIAL ADVICE</div>
     </footer>
   </main>
@@ -334,6 +365,9 @@
   <div id="coMonths"><div class="vempty">—</div></div>
   <h3 class="vsec">Top insiders at this issuer</h3>
   <div id="coTop"><div class="vempty">—</div></div>
+  <h3 class="vsec">Current insider holdings — latest filings</h3>
+  <div class="vempty" style="padding-top:0">Shares owned as last reported by each insider (post-transaction amounts and holding statements, Forms 3/4/5). Direct and indirect pools are shown separately, exactly as labelled on the forms — a pool a filing does not report is not estimated.</div>
+  <div class="wrap"><table><thead><tr><th>Insider</th><th>Security</th><th>Direct / Indirect</th><th class="num">Shares held</th><th>As of filing</th></tr></thead><tbody id="coHoldRows"></tbody></table></div>
   <h3 class="vsec">Recent transactions (stored)</h3>
   <div class="wrap"><table><thead id="coHead"></thead><tbody id="coRows"></tbody></table></div>
 </div>
@@ -354,6 +388,13 @@
   </div>
   <h3 class="vsec">Companies traded</h3>
   <div class="wrap"><table><thead><tr><th>Ticker</th><th>Issuer</th><th class="num">Transactions</th><th class="num">Buys (P) value</th><th class="num">Sells (S) value</th><th>Last filed</th></tr></thead><tbody id="inCoRows"></tbody></table></div>
+  <h3 class="vsec">Current holdings — latest filings</h3>
+  <div class="vempty" style="padding-top:0">Shares owned as last reported (post-transaction amounts and holding statements, Forms 3/4/5). Direct and indirect pools are separate, as labelled on the forms; unreported pools are never estimated.</div>
+  <div class="wrap"><table><thead><tr><th>Ticker</th><th>Security</th><th>Direct / Indirect</th><th class="num">Shares held</th><th>As of filing</th></tr></thead><tbody id="inHoldRows"></tbody></table></div>
+  <h3 class="vsec">Holdings history</h3>
+  <div id="inHoldHist"><div class="vempty">—</div></div>
+  <h3 class="vsec">Behaviour patterns — computed from stored history</h3>
+  <div id="inPatterns"><div class="vempty">—</div></div>
   <h3 class="vsec">Full history (stored)</h3>
   <div class="wrap"><table><thead id="inHead"></thead><tbody id="inRows"></tbody></table></div>
   <div style="padding:10px 12px"><button class="wbtn" id="inMore" style="display:none">LOAD MORE HISTORY</button></div>
@@ -362,7 +403,7 @@
 <div id="view-screen" class="view">
   <div class="viewhead">
     <h2>SCREEN — SEARCH THE STORED HISTORY</h2>
-    <div class="sub">Filters run over every Form 4 transaction in the database — not just the live pull. Sector is shown where EDGAR submissions data has been loaded for an issuer.</div>
+    <div class="sub">Filters run over every stored transaction in the database (Forms 3/4/5, amendments superseding their originals) — not just the live pull. Sector is shown where EDGAR submissions data has been loaded for an issuer.</div>
   </div>
   <form class="sform" id="screenForm">
     <div class="fld"><label>Transaction types</label>
@@ -424,10 +465,31 @@
   <div id="alertList"><div class="vempty">Loading…</div></div>
 </div>
 
+<div id="view-clusters" class="view">
+  <div class="viewhead">
+    <h2>CLUSTERS — INSIDERS BUYING TOGETHER</h2>
+    <div class="sub" id="clSub">Detected over the stored history: <b>3 or more distinct insiders</b> buying the same company on the open market (code P) inside a rolling <b>14-day</b> window. Computed by the cluster spider at the end of every ingestion cycle — clusters at watched issuers also raise alerts.</div>
+  </div>
+  <div id="clusterList"><div class="vempty">Loading…</div></div>
+</div>
+
+<svg id="roamTrail" aria-hidden="true"></svg>
+<div id="roamSpider" aria-hidden="true">
+  <svg width="30" height="30" viewBox="0 0 30 30">
+    <g class="legs" stroke="#ffb000" stroke-width="1.4" fill="none" stroke-linecap="round">
+      <path d="M11 12 L3 6"/><path d="M10 15 L2 14"/><path d="M10 18 L3 23"/><path d="M12 20 L7 27"/>
+      <path d="M19 12 L27 6"/><path d="M20 15 L28 14"/><path d="M20 18 L27 23"/><path d="M18 20 L23 27"/>
+    </g>
+    <ellipse cx="15" cy="17" rx="4.6" ry="5.6" fill="#ffb000"/>
+    <circle cx="15" cy="10.5" r="2.8" fill="#ffb000"/>
+  </svg>
+</div>
+
 <div id="modal"><div class="box">
   <button id="closeModal">CLOSE ✕</button>
   <h2 id="mTitle">Filing</h2>
   <div class="sub" id="mSub"></div>
+  <div class="sub" id="mChain" style="display:none"></div>
   <div id="mBody"></div>
   <div class="askbox" id="askBox">
     <h3>ASK THIS FILING — AI Q&amp;A</h3>
@@ -589,11 +651,18 @@ function renderActivePanel(companies){
   }
 }
 
+function formBadge(t){
+  const f = (t.form || "4").toUpperCase();
+  const amd = f.endsWith("/A") || t.is_amendment;
+  return "<span class='fmbadge" + (amd ? " amd" : "") + "'>F" + esc(f) + "</span>" +
+    (amd ? "<span class='amended'>AMENDED</span>" : "");
+}
+
 function txRowHTML(t){
   const deriv = t.table === "derivative" ? '<span class="deriv">DERIV</span>' : "";
   const valCls = t.code === "P" ? " class='num valbuy'" : t.code === "S" ? " class='num valsell'" : " class='num'";
   const ikey = t.insider_id || slugify(t.insider_name);
-  return "<td>" + (t.filed_date || "—") + "</td>" +
+  return "<td>" + formBadge(t) + (t.filed_date || "—") + "</td>" +
     "<td>" + (t.txn_date || "—") + "</td>" +
     "<td class='who'><span class='insider lk-ins' data-k='" + esc(ikey) + "'>" + esc(t.insider_name) + "</span><br><span class='role'>" + esc(t.insider_role) + "</span></td>" +
     "<td class='issuer' title='" + esc(t.issuer_name || "") + "'><span class='ticker lk-co' data-t='" + esc(t.issuer_ticker || "") + "'>" + esc(t.issuer_ticker || "") + "</span> " + esc(t.issuer_name || "") + "</td>" +
@@ -615,8 +684,10 @@ function renderTxInto(tbody, rows){
   }
 }
 
+let lastRenderedRows = [];   // transactions behind the main table (roaming spider walks these)
 function renderRows(rows){
   $("gridhead").innerHTML = TX_HEAD;
+  lastRenderedRows = rows || [];
   renderTxInto($("rows"), rows);
 }
 
@@ -967,6 +1038,7 @@ async function fetchCrawlers(silent){
     webSpinNext = !silent;   /* silent 60s refreshes rebuild the web without re-spinning it */
     if (mode === "crawler") renderCrawler(currentCrawler);
     else if (!silent) setStatus("", false);
+    if (silent) roamCheckNewRows();
   } catch (e) {
     if (!silent){
       renderTape([]);
@@ -1048,6 +1120,24 @@ async function showFiling(accession){
     $("mSub").innerHTML = "Insider: <b style='color:#fff'>" + esc(f.insider_name) + "</b> · " + esc(f.insider_role) +
       " · Period of report: " + esc(f.period_of_report || "—") +
       " · <a href='" + esc(f.xml_url || f.source_url) + "' target='_blank' rel='noopener'>Source filing on EDGAR ↗</a>";
+    const chainEl = $("mChain");
+    if (f.chain && (f.chain.amends || f.chain.amended_by)) {
+      chainEl.style.display = "";
+      if (f.chain.amends) {
+        chainEl.innerHTML = "<span class='amended'>AMENDED FILING</span> This filing supersedes filing " +
+          "<a href='#' id='chainOrig'>" + esc(f.chain.amends) + "</a> — only this version counts in totals.";
+        const link = $("chainOrig");
+        if (link) link.addEventListener("click", e => { e.preventDefault(); showFiling(f.chain.amends); });
+      } else {
+        chainEl.innerHTML = "<span class='amended'>SUPERSEDED</span> This filing was amended by " +
+          "<a href='#' id='chainAmend'>" + esc(f.chain.amended_by) + "</a> — its transactions no longer count in totals; the amendment is the effective version.";
+        const link = $("chainAmend");
+        if (link) link.addEventListener("click", e => { e.preventDefault(); showFiling(f.chain.amended_by); });
+      }
+    } else {
+      chainEl.style.display = "none";
+      chainEl.innerHTML = "";
+    }
     let html = "<table><thead><tr><th>Date</th><th>Security</th><th>Type</th><th class='num'>Shares</th><th class='num'>Price</th><th class='num'>Value</th><th class='num'>Owned after</th></tr></thead><tbody>";
     for (const t of f.transactions){
       html += "<tr><td>" + (t.txn_date || "—") + "</td><td>" + esc(t.security_title || "") +
@@ -1097,7 +1187,7 @@ function showView(name){
   if (name !== "home") stopWebAnim();
   else if (webMode) startWebAnim();
   $("view-home").style.display = name === "home" ? "" : "none";
-  for (const v of ["company", "insider", "screen", "watchlist", "alerts"]) {
+  for (const v of ["company", "insider", "screen", "watchlist", "alerts", "clusters"]) {
     $("view-" + v).classList.toggle("on", v === name);
   }
   document.querySelectorAll("#viewnav a[data-view]").forEach(a => {
@@ -1118,10 +1208,11 @@ function route(){
     return;
   }
   const v = h.replace("#/", "");
-  if (["screen", "watchlist", "alerts"].includes(v)) {
+  if (["screen", "watchlist", "alerts", "clusters"].includes(v)) {
     showView(v);
     if (v === "watchlist") loadWatchlist();
     if (v === "alerts") loadAlerts();
+    if (v === "clusters") loadClusters();
     return;
   }
   showView("home");
@@ -1169,7 +1260,7 @@ async function loadCompanyProfile(ticker){
     $("coTitle").innerHTML = "<span class='ticker'>" + esc(iss.ticker || coTicker) + "</span> " + esc(iss.name || "");
     const byCode = {}; for (const x of d.totals_by_code) byCode[x.code] = x;
     $("coSub").innerHTML = "Sector: <b>" + esc(iss.sector || "not loaded") + "</b> · CIK " + esc(iss.cik || "—") +
-      " · all figures from stored Form 4 filings";
+      " · all figures from stored SEC ownership filings (Forms 3/4/5, amendments superseding originals)";
     $("coTxns").textContent = d.meta.txns;
     $("coInsiders2").textContent = d.meta.insiders;
     $("coBuy").textContent = fmtMoney(byCode.P ? byCode.P.v : 0);
@@ -1186,6 +1277,14 @@ async function loadCompanyProfile(ticker){
       "<div class='srow'><div><div class='n lk-ins' data-k='" + esc(x.insider_id || slugify(x.insider_name)) + "'>" + esc(x.insider_name) + "</div><div class='t'>" + esc(x.insider_role || "") + "</div></div>" +
       "<div class='amt'>" + x.n + " TXN</div></div>").join("")
       : '<div class="vempty">No insiders stored yet.</div>';
+    const holds = d.holdings || [];
+    $("coHoldRows").innerHTML = holds.length ? holds.map(h =>
+      "<tr><td class='who'><span class='insider lk-ins' data-k='" + esc(h.insider_id || slugify(h.insider_name)) + "'>" + esc(h.insider_name || "—") + "</span></td>" +
+      "<td>" + esc(h.security_title || "") + (h.table === "derivative" ? " <span class='deriv'>DERIV</span>" : "") + "</td>" +
+      "<td>" + (h.direct_indirect === "D" ? "Direct" : h.direct_indirect === "I" ? "Indirect" + (h.indirect_nature ? " — " + esc(h.indirect_nature) : "") : "Not reported") + "</td>" +
+      "<td class='num'>" + fmtNum(h.shares) + "</td>" +
+      "<td>" + (h.as_of_filed || "—") + " · F" + esc(h.form || "?") + "</td></tr>").join("")
+      : "<tr><td colspan='5' style='color:var(--faint)'>No shares-owned statements stored for this issuer yet — holdings appear once a filing reports post-transaction amounts or a Form 3 lands.</td></tr>";
     $("coHead").innerHTML = TX_HEAD;
     renderTxInto($("coRows"), d.transactions);
     const wb = $("coWatch");
@@ -1214,7 +1313,7 @@ async function loadInsiderProfile(key, offset){
       $("inTitle").textContent = ins.name;
       const roles = (d.roles || []).map(x => x.insider_role).filter(Boolean).join(" · ");
       $("inSub").innerHTML = esc(roles || "—") + (ins.cik ? " · EDGAR owner CIK " + esc(ins.cik) : "") +
-        " · all figures from stored Form 4 filings";
+        " · all figures from stored SEC ownership filings (Forms 3/4/5, amendments superseding originals)";
       const byCode = {}; for (const x of d.totals_by_code) byCode[x.code] = x;
       $("inTxns").textContent = d.meta.txns;
       $("inCos").textContent = d.meta.companies;
@@ -1225,6 +1324,27 @@ async function loadInsiderProfile(key, offset){
       $("inCoRows").innerHTML = (d.companies || []).map(c =>
         "<tr><td><span class='ticker lk-co' data-t='" + esc(c.issuer_ticker || "") + "'>" + esc(c.issuer_ticker || "") + "</span></td><td class='issuer'>" + esc(c.issuer_name || "") + "</td>" +
         "<td class='num'>" + fmtNum(c.n) + "</td><td class='num buy'>" + fmtMoney(c.buy_value) + "</td><td class='num sell'>" + fmtMoney(c.sell_value) + "</td><td>" + (c.last_filed || "—") + "</td></tr>").join("");
+      const holds = d.holdings || [];
+      $("inHoldRows").innerHTML = holds.length ? holds.map(h =>
+        "<tr><td><span class='ticker lk-co' data-t='" + esc(h.issuer_ticker || "") + "'>" + esc(h.issuer_ticker || "") + "</span></td>" +
+        "<td>" + esc(h.security_title || "") + (h.table === "derivative" ? " <span class='deriv'>DERIV</span>" : "") + "</td>" +
+        "<td>" + (h.direct_indirect === "D" ? "Direct" : h.direct_indirect === "I" ? "Indirect" + (h.indirect_nature ? " — " + esc(h.indirect_nature) : "") : "Not reported") + "</td>" +
+        "<td class='num'>" + fmtNum(h.shares) + "</td>" +
+        "<td>" + (h.as_of_filed || "—") + " · F" + esc(h.form || "?") + "</td></tr>").join("")
+        : "<tr><td colspan='5' style='color:var(--faint)'>No shares-owned statements stored for this insider yet.</td></tr>";
+      const hist = d.holdings_history || [];
+      $("inHoldHist").innerHTML = hist.length ? hist.slice(0, 15).map(h =>
+        "<div class='brow'><span class='m'>" + esc(h.filed_date || "—") + "</span>" +
+        "<span style='flex:1'><span class='ticker'>" + esc(h.issuer_ticker || "") + "</span> " + esc(h.security_title || "") +
+        " · " + (h.direct_indirect === "D" ? "Direct" : h.direct_indirect === "I" ? "Indirect" : "D/I not reported") +
+        " · via " + (h.source === "holding" ? "holding statement" : "post-transaction amount") + " (F" + esc(h.form || "?") + ")</span>" +
+        "<span class='bv'>" + fmtNum(h.shares) + " sh</span></div>").join("")
+        : '<div class="vempty">No holdings history stored yet.</div>';
+      const pats = d.patterns || [];
+      $("inPatterns").innerHTML = pats.length ? pats.map(p =>
+        "<div class='flagrow'><span class='fl'>" + esc(p.label.toUpperCase()) + "</span> — <span class='fe'>" +
+        esc(p.evidence) + " <b>Count: " + p.count + "</b> · computed over " + p.sample_size + " stored transactions. Descriptive only — not a prediction.</span></div>").join("")
+        : '<div class="vempty">No recurring patterns detected in this insider\'s stored history. Patterns are raised only with their evidence (counts and date ranges) — silence here means the stored filings do not show a repeat behaviour.</div>';
       $("inHead").innerHTML = TX_HEAD;
       renderTxInto($("inRows"), d.transactions);
       const wb = $("inWatch");
@@ -1390,6 +1510,56 @@ async function loadAlerts(){
   }
 }
 
+/* ── clusters ────────────────────────────────────────────── */
+async function refreshClusterBadge(){
+  try {
+    const r = await _fetch("/api/clusters?limit=1");
+    if (!r.ok) return;
+    const d = await r.json();
+    const c = $("clusterCnt");
+    c.textContent = d.count;
+    c.style.display = d.count ? "" : "none";
+  } catch (e) {}
+}
+async function loadClusters(){
+  const el = $("clusterList");
+  el.innerHTML = '<div class="vempty">Loading…</div>';
+  try {
+    const r = await fetch("/api/clusters");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    $("clSub").innerHTML = "Detected over the stored history: <b>3 or more distinct insiders</b> buying the same company on the open market (code P) inside a rolling <b>14-day</b> window." +
+      (d.detected_at ? " Last detection run: <b>" + esc(d.detected_at.slice(0, 10)) + "</b>." : "") +
+      " Clusters at watched issuers also raise alerts.";
+    refreshClusterBadge();
+    if (!d.clusters.length) {
+      el.innerHTML = '<div class="vempty">No clusters detected in the stored history yet. A cluster needs three different insiders buying the same company within 14 days — as the stored history deepens, clusters surface here.</div>';
+      return;
+    }
+    el.innerHTML = "";
+    for (const c of d.clusters) {
+      const row = document.createElement("div");
+      row.className = "clusterrow";
+      const names = (c.insider_names || []).map((n, i) =>
+        "<b data-k='" + esc((c.insider_ids || [])[i] || slugify(n)) + "'>" + esc(n) + "</b>").join(" · ");
+      row.innerHTML =
+        "<div class='chead'><span class='ticker lk-co' data-t='" + esc(c.issuer_ticker || "") + "' style='font-size:13px'>" + esc(c.issuer_ticker || "") + "</span>" +
+        "<span style='color:#fff;font-weight:600'>" + esc(c.issuer_name || "") + "</span>" +
+        "<span style='color:var(--faint)'>" + esc(c.window_start || "") + " → " + esc(c.window_end || "") + "</span>" +
+        "<span class='cval buy'>" + fmtMoney(c.total_value) + "</span>" +
+        "<span style='color:var(--dim)'>" + c.insider_count + " insiders · " + c.txn_count + " buys</span>" +
+        (c.alerted ? "<span class='amended'>ALERTED</span>" : "") + "</div>" +
+        "<div class='cins'>" + names + "</div>";
+      row.querySelectorAll(".cins b").forEach(b => {
+        b.addEventListener("click", () => goInsider(b.dataset.k));
+      });
+      el.appendChild(row);
+    }
+  } catch (e) {
+    el.innerHTML = '<div class="vempty">Could not load clusters (' + esc(e.message) + ').</div>';
+  }
+}
+
 /* ── ask this filing ─────────────────────────────────────── */
 let ASK_ACC = null;
 function resetAsk(accession){
@@ -1426,9 +1596,171 @@ async function askCurrent(){
 $("askBtn").addEventListener("click", askCurrent);
 $("askQ").addEventListener("keydown", e => { if (e.key === "Enter") askCurrent(); });
 
+/* ══ roaming spider ═══════════════════════════════════════════════
+   The spider crawls the terminal itself, travelling along RELATIONSHIP
+   PATHS in the table on screen — from a trade row to its insider, across
+   to another of that insider's trades, to that trade's company, and on to
+   another trade at the company — drawing a strand between each landing
+   that fades after a few seconds. It never starts when the tab is
+   hidden, the web view is up, or the user prefers reduced motion; the
+   toggle in the web bar turns it off. Strands are an overlay: they sit
+   above the page for seconds and never block or move the data. */
+const roam = {
+  on: localStorage.getItem("stb_roam") !== "off",
+  busy: false,
+  cancel: false,
+  pos: null,
+};
+const roamSpiderEl = $("roamSpider"), roamTrailEl = $("roamTrail");
+
+function roamAllowed(){
+  return roam.on && !webReduced && !document.hidden &&
+    currentView === "home" && !webMode && mode === "crawler" &&
+    lastRenderedRows.length >= 2;
+}
+function roamSetBtn(){
+  $("btnRoam").textContent = "ROAMING SPIDER: " + (roam.on ? "ON" : "OFF");
+  $("btnRoam").classList.toggle("on", roam.on);
+}
+$("btnRoam").addEventListener("click", () => {
+  roam.on = !roam.on;
+  localStorage.setItem("stb_roam", roam.on ? "on" : "off");
+  roamSetBtn();
+  if (!roam.on) roamStop();
+});
+roamSetBtn();
+
+function roamStop(){
+  roam.cancel = true;
+  roam.busy = false;
+  roamSpiderEl.style.display = "none";
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) roamStop(); });
+window.addEventListener("scroll", () => { if (roam.busy) roamStop(); }, { passive: true });
+
+function rowPoint(tr, kind){
+  const el = kind === "insider" ? tr.querySelector(".lk-ins") : tr.querySelector(".lk-co");
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.bottom < 70 || r.top > window.innerHeight - 10) return null;  // off-screen
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, tr };
+}
+
+/* Build a relationship walk over the rows on screen: each hop lands on a
+   row linked to the current one by a shared insider or a shared issuer,
+   alternating the landing cell (insider name ↔ company ticker). */
+function buildRoamPath(startIdx){
+  const trs = [...document.querySelectorAll("#rows tr")];
+  const rows = lastRenderedRows;
+  if (startIdx >= rows.length || startIdx >= trs.length) return [];
+  const key = t => String(t.insider_id || slugify(t.insider_name));
+  const visited = new Set([startIdx]);
+  const path = [];
+  let cur = startIdx;
+  let landOn = "insider";
+  const first = rowPoint(trs[cur], landOn);
+  if (!first) return [];
+  path.push(first);
+  for (let hop = 0; hop < 4; hop++) {
+    const t = rows[cur];
+    let next = -1, nextKind = null;
+    for (let i = 0; i < rows.length; i++) {
+      if (visited.has(i)) continue;
+      if (key(rows[i]) === key(t)) { next = i; nextKind = "issuer"; break; }
+    }
+    if (next < 0) {
+      for (let i = 0; i < rows.length; i++) {
+        if (visited.has(i)) continue;
+        if ((rows[i].issuer_ticker || "") === (t.issuer_ticker || "") && t.issuer_ticker) {
+          next = i; nextKind = "insider"; break;
+        }
+      }
+    }
+    if (next < 0) break;
+    const pt = rowPoint(trs[next], nextKind);
+    if (!pt) break;
+    visited.add(next);
+    path.push(pt);
+    cur = next;
+  }
+  return path.length >= 2 ? path : [];
+}
+
+function roamPlace(x, y){
+  roam.pos = { x, y };
+  roamSpiderEl.style.transform = "translate(" + x + "px," + y + "px)";
+}
+function roamHop(from, to, dur){
+  return new Promise(res => {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", from.x); line.setAttribute("y1", from.y);
+    line.setAttribute("x2", from.x); line.setAttribute("y2", from.y);
+    roamTrailEl.appendChild(line);
+    const t0 = performance.now();
+    const step = now => {
+      if (roam.cancel || document.hidden) { res(false); return; }
+      const u = Math.min(1, (now - t0) / dur);
+      const e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e;
+      roamPlace(x, y);
+      line.setAttribute("x2", x); line.setAttribute("y2", y);
+      if (u < 1) requestAnimationFrame(step);
+      else {
+        setTimeout(() => {
+          line.style.transition = "opacity 1.4s";
+          line.style.opacity = "0";
+          setTimeout(() => line.remove(), 1500);
+        }, 3200);
+        res(true);
+      }
+    };
+    requestAnimationFrame(step);
+  });
+}
+const roamWait = ms => new Promise(r => setTimeout(r, ms));
+
+async function runRoam(startIdx){
+  if (roam.busy || !roamAllowed()) return;
+  const path = buildRoamPath(startIdx || 0);
+  if (path.length < 2) return;
+  roam.busy = true; roam.cancel = false;
+  roamSpiderEl.style.display = "block";
+  roamPlace(path[0].x, path[0].y);
+  path[0].tr.classList.add("spider-hit");
+  setTimeout(() => path[0].tr.classList.remove("spider-hit"), 1100);
+  for (let i = 1; i < path.length; i++) {
+    await roamWait(420);
+    if (roam.cancel) break;
+    const ok = await roamHop(path[i - 1], path[i], 1150);
+    if (!ok) break;
+    path[i].tr.classList.add("spider-hit");
+    const tr = path[i].tr;
+    setTimeout(() => tr.classList.remove("spider-hit"), 1100);
+  }
+  await roamWait(650);
+  roamSpiderEl.style.display = "none";
+  roam.busy = false;
+}
+/* Periodic roam, and a roam to genuinely new trades after a refresh. */
+setInterval(() => { if (!roam.busy) runRoam(0); }, 45000);
+let prevNewestKeys = null;
+function roamCheckNewRows(){
+  if (!crawlersData) return;
+  const latest = (crawlersData.crawlers.latest.transactions || []);
+  const keys = new Set(latest.map(t => [t.accession, t.insider_name, t.txn_date, t.shares, t.code].join("|")));
+  if (prevNewestKeys) {
+    const fresh = latest.findIndex(t => !prevNewestKeys.has([t.accession, t.insider_name, t.txn_date, t.shares, t.code].join("|")));
+    if (fresh >= 0 && currentCrawler === "latest" && !roam.busy) {
+      setTimeout(() => runRoam(fresh), 900);
+    }
+  }
+  prevNewestKeys = keys;
+}
+
 fetchCrawlers(false);
 setInterval(() => fetchCrawlers(true), 60000);
 loadMe();
+refreshClusterBadge();
 route();
 </script>
 </body>
